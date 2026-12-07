@@ -16,7 +16,7 @@ Dirancang untuk memantau dan memberi perintah (*command*) ke beberapa **AI Agent
   - Header UI mengecek `/api/system/version` dan menampilkan tombol **`Update vX.Y.Z`** ketika rilis baru tersedia di GitHub Releases.
   - Mengklik tombol update memicu `POST /api/system/update`: mengunduh binary static Alpine terbaru dari GitHub Releases, memverifikasi checksum `SHA256SUMS.txt`, menjalankan `migrate --force`, dan me-restart proses secara atomik (*in-place exec* dengan PID OpenRC yang sama) + reload UI otomatis.
   - Mode production menyajikan UI yang tertanam di dalam binary (`EMBEDDED_OFFICE_HTML`), sehingga binary baru langsung memperbarui tampilan tanpa konflik file lama di disk.
-- **Fast GitHub Actions CI/Release:** Workflow build memakai `sccache` + `Swatinem/rust-cache@v2`.
+- **Fast GitHub Actions CI/Release:** Workflow build memakai `Swatinem/rust-cache@v2` (`shared-key` + `save-if: true` untuk rilis tag) dan `[profile.release]` teroptimasi.
 
 ---
 

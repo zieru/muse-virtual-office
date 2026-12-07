@@ -1369,7 +1369,7 @@
         const h = stageEl.clientHeight || 500;
         const s = cam.autoZoom * cam.zoom;
         const cx = w * 0.5 + cam.panX;
-        const cy = h * 0.5 + cam.panY - 96 * s;
+        const cy = h * 0.5 + cam.panY - 108 * s;
         const sx = cx + (x - y) * TILE_W * s;
         const sy = cy + ((x + y) * TILE_H - z * TILE_Z) * s;
         return { x: sx, y: sy, s };
@@ -1469,9 +1469,9 @@
 
       function drawAllRoomLabels() {
         drawCutawayRoomLabel("Ruang Riset", -0.15, 4.0, 3.35, 28, -14);
-        drawCutawayRoomLabel("Ruang Strategy / BizDev", 16.58, 3.6, -0.58, 28, -14);
+        drawCutawayRoomLabel("Ruang Strategy", 16.58, 3.1, -0.58, 28, -14);
         drawCutawayRoomLabel("Ruang Meeting / Command", 4.0, 16.58, -0.58, 28, 14);
-        drawCutawayRoomLabel("Ruang Operasional", 16.58, 12.4, -0.58, 28, -14);
+        drawCutawayRoomLabel("Ruang Operasional", 16.58, 13.0, -0.58, 28, -14);
       }
 
       function drawWallFrames(now) {
