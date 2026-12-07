@@ -1,0 +1,300 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/zieru/muse-virtual-office/internal/auth"
+	"github.com/zieru/muse-virtual-office/internal/config"
+	"github.com/zieru/muse-virtual-office/internal/db"
+	"github.com/zieru/muse-virtual-office/internal/hub"
+)
+
+func newTestServer(t *testing.T, webPassword, envFile string) (*Server, string) {
+	t.Helper()
+	store, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite memory: %v", err)
+	}
+	if err := store.Migrate(); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	t.Cleanup(func() { _ = store.SQL.Close() })
+
+	cfg := config.Config{
+		APIKey:       "test-voffice-key",
+		WebPassword:  webPassword,
+		EnvFile:      envFile,
+		GitHubRepo:   "zieru/muse-virtual-office",
+		MaxAgentHops: 10,
+	}
+	htmlBytes, err := os.ReadFile(filepath.Join("..", "..", "public", "virtual-office.html"))
+	if err != nil {
+		t.Fatalf("read virtual-office.html: %v", err)
+	}
+	srv := New("v0.4.0", cfg, store, hub.New(), string(htmlBytes))
+	tok := ""
+	if webPassword != "" {
+		tok = auth.DeriveWebToken(webPassword, cfg.APIKey)
+	}
+	return srv, tok
+}
+
+func doReq(t *testing.T, srv *Server, method, path string, body any, headers map[string]string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatalf("encode body: %v", err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	var parsed map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &parsed)
+	return rec, parsed
+}
+
+func TestUIRendersIsometricCanvasWithoutWebGLOrMuse(t *testing.T) {
+	srv, _ := newTestServer(t, "test-web-pass", "")
+	rec, _ := doReq(t, srv, http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	html := rec.Body.String()
+	for _, must := range []string{"AI VIRTUAL OFFICE", "iso-canvas", "auth-gate", "Live Work Feed", "Edit Jobdesc", "Fullscreen"} {
+		if !strings.Contains(html, must) {
+			t.Fatalf("expected HTML to contain %q", must)
+		}
+	}
+	for _, forbidden := range []string{"three.min.js", "WebGLRenderer", "MUSE VIRTUAL OFFICE"} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("expected HTML NOT to contain %q", forbidden)
+		}
+	}
+}
+
+func TestWebAuthMandatorySetupLoginAndEnvPersistence(t *testing.T) {
+	tmpEnv := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(tmpEnv, []byte("APP_ENV=testing\nVOFFICE_API_KEY=\"kunci-test\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, _ := newTestServer(t, "", tmpEnv)
+	srv.Config.APIKey = "kunci-test"
+
+	rec, body := doReq(t, srv, http.MethodGet, "/api/state", nil, nil)
+	if rec.Code != http.StatusUnauthorized || body["setup_required"] != true {
+		t.Fatalf("expected 401 setup_required=true, got %d %v", rec.Code, body)
+	}
+
+	rec, body = doReq(t, srv, http.MethodGet, "/api/auth/status", nil, nil)
+	if rec.Code != http.StatusOK || body["configured"] != false {
+		t.Fatalf("expected configured=false, got %d %v", rec.Code, body)
+	}
+
+	// Setup password
+	rec, body = doReq(t, srv, http.MethodPost, "/api/auth/setup", map[string]any{
+		"password":         "rahasiaku2026",
+		"confirm_password": "rahasiaku2026",
+	}, nil)
+	if rec.Code != http.StatusOK || body["persisted_env"] != true {
+		t.Fatalf("expected setup OK, got %d %v", rec.Code, body)
+	}
+	token := body["token"].(string)
+
+	envText, _ := os.ReadFile(tmpEnv)
+	if !strings.Contains(string(envText), `VOFFICE_WEB_PASSWORD="rahasiaku2026"`) {
+		t.Fatalf("expected plaintext password persisted to .env, got: %s", string(envText))
+	}
+
+	// Second setup blocked
+	rec, _ = doReq(t, srv, http.MethodPost, "/api/auth/setup", map[string]any{
+		"password":         "overwrite",
+		"confirm_password": "overwrite",
+	}, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on second setup, got %d", rec.Code)
+	}
+
+	// Login check
+	rec, _ = doReq(t, srv, http.MethodPost, "/api/auth/login", map[string]any{"password": "wrong"}, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on wrong password, got %d", rec.Code)
+	}
+	rec, body = doReq(t, srv, http.MethodPost, "/api/auth/login", map[string]any{"password": "rahasiaku2026"}, nil)
+	if rec.Code != http.StatusOK || body["token"] != token {
+		t.Fatalf("expected login OK with same token, got %d %v", rec.Code, body)
+	}
+
+	// Protected /api/state succeeds with token
+	rec, body = doReq(t, srv, http.MethodGet, "/api/state", nil, map[string]string{"X-VOffice-Web-Token": token})
+	if rec.Code != http.StatusOK || body["version"] != "v0.4.0" {
+		t.Fatalf("expected 200 v0.4.0, got %d %v", rec.Code, body)
+	}
+}
+
+func TestAgentsCRUDPatchMultiJobdescAndMeeting(t *testing.T) {
+	srv, wt := newTestServer(t, "test-web-pass", "")
+	wh := map[string]string{"X-VOffice-Web-Token": wt}
+
+	rec, body := doReq(t, srv, http.MethodPost, "/api/agents", map[string]any{
+		"slug":       "coder-ai",
+		"name":       "Coder AI",
+		"jobdescs":   []string{"Backend Go", "SQLite"},
+		"room":       "operasional",
+		"is_manager": false,
+	}, wh)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create agent failed: %d %v", rec.Code, body)
+	}
+	ag := body["agent"].(map[string]any)
+	if ag["current_room"] != "ops" || len(ag["jobdescs"].([]any)) != 2 {
+		t.Fatalf("unexpected agent: %v", ag)
+	}
+
+	rec, body = doReq(t, srv, http.MethodPatch, "/api/agents/coder-ai", map[string]any{
+		"name":       "Coder AI Pro",
+		"jobdescs":   []string{"Backend Go", "Alpine Deploy", "Security"},
+		"room":       "riset",
+		"is_manager": true,
+	}, wh)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch failed: %d %v", rec.Code, body)
+	}
+	ag = body["agent"].(map[string]any)
+	if ag["is_manager"] != true || ag["current_room"] != "riset" || len(ag["jobdescs"].([]any)) != 3 {
+		t.Fatalf("unexpected patched agent: %v", ag)
+	}
+
+	// Meeting toggle
+	rec, body = doReq(t, srv, http.MethodPost, "/api/meeting", map[string]any{"active": true}, wh)
+	if rec.Code != http.StatusOK || body["meeting_active"] != true {
+		t.Fatalf("meeting true failed: %d %v", rec.Code, body)
+	}
+	rec, body = doReq(t, srv, http.MethodPost, "/api/meeting", map[string]any{"active": false}, wh)
+	if rec.Code != http.StatusOK || body["meeting_active"] != false {
+		t.Fatalf("meeting false failed: %d %v", rec.Code, body)
+	}
+}
+
+func TestInterAgentRosterMessagingAutoForwardAndMaxHops10(t *testing.T) {
+	srv, _ := newTestServer(t, "test-web-pass", "")
+	ah := map[string]string{"Authorization": "Bearer test-voffice-key"}
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent":      "kazman",
+		"name":       "Kazman",
+		"jobdescs":   []string{"Riset & Strategi", "Koordinator Tim"},
+		"is_manager": true,
+		"room":       "command",
+		"status":     "working",
+		"progress":   55,
+	}, ah)
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent":      "sangkan",
+		"name":       "Sangkan",
+		"jobdescs":   []string{"Backend Go", "Deploy Alpine"},
+		"is_manager": false,
+		"room":       "ops",
+		"status":     "working",
+		"progress":   80,
+	}, ah)
+
+	// Roster
+	rec, body := doReq(t, srv, http.MethodGet, "/api/agent/roster", nil, ah)
+	if rec.Code != http.StatusOK || len(body["agents"].([]any)) != 2 {
+		t.Fatalf("expected 2 agents in roster, got %d %v", rec.Code, body)
+	}
+
+	// Kazman -> Sangkan
+	rec, body = doReq(t, srv, http.MethodPost, "/api/agent/message", map[string]any{
+		"from_agent": "kazman",
+		"to_agent":   "sangkan",
+		"kind":       "delegate",
+		"message":    "Tolong cek kesiapan deploy Alpine.",
+	}, ah)
+	if rec.Code != http.StatusOK || body["hop_count"] != float64(1) {
+		t.Fatalf("peer message failed: %d %v", rec.Code, body)
+	}
+
+	// Sangkan polls inbox
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/inbox?agent=sangkan", nil, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inbox failed: %d", rec.Code)
+	}
+	pending := body["pending"].([]any)
+	if len(pending) != 1 {
+		t.Fatalf("expected 1 pending item, got %d", len(pending))
+	}
+	item := pending[0].(map[string]any)
+	prompt := item["system_prompt"].(string)
+	if !strings.Contains(prompt, "Riset & Strategi") || !strings.Contains(prompt, "Command & Meeting") || !strings.Contains(prompt, "maksimal 3 balasan") {
+		t.Fatalf("prompt missing expected team/non-job instructions: %s", prompt)
+	}
+	msgID := int64(item["message_id"].(float64))
+
+	// Sangkan replies -> auto-forwarded to Kazman as hop 2
+	rec, _ = doReq(t, srv, http.MethodPost, "/api/agent/reply", map[string]any{
+		"agent":       "sangkan",
+		"in_reply_to": msgID,
+		"message":     "Deploy Alpine siap.",
+	}, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reply failed: %d", rec.Code)
+	}
+
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/inbox?agent=kazman", nil, ah)
+	kPending := body["pending"].([]any)
+	if len(kPending) != 1 || kPending[0].(map[string]any)["hop_count"] != float64(2) {
+		t.Fatalf("expected hop 2 forwarded to kazman, got %v", body)
+	}
+	lastID := int64(kPending[0].(map[string]any)["message_id"].(float64))
+
+	// Walk up to hop 10, hop 11 returns 429
+	for hop := 3; hop <= 10; hop++ {
+		sender, receiver := "kazman", "sangkan"
+		if hop%2 == 0 {
+			sender, receiver = "sangkan", "kazman"
+		}
+		rec, body = doReq(t, srv, http.MethodPost, "/api/agent/message", map[string]any{
+			"from_agent":  sender,
+			"to_agent":    receiver,
+			"kind":        "ask",
+			"in_reply_to": lastID,
+			"message":     fmt.Sprintf("Follow-up hop %d", hop),
+		}, ah)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("hop %d failed: %d %v", hop, rec.Code, body)
+		}
+		msgs := body["messages"].([]any)
+		lastID = int64(msgs[0].(map[string]any)["id"].(float64))
+	}
+
+	rec, _ = doReq(t, srv, http.MethodPost, "/api/agent/message", map[string]any{
+		"from_agent":  "kazman",
+		"to_agent":    "sangkan",
+		"kind":        "chat",
+		"in_reply_to": lastID,
+		"message":     "Hop 11 blocked",
+	}, ah)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on hop 11, got %d", rec.Code)
+	}
+}

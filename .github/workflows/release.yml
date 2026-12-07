@@ -7,9 +7,9 @@ on:
     workflow_dispatch:
         inputs:
             version:
-                description: "Release tag (e.g. v0.3.0)"
+                description: "Release tag (e.g. v0.4.0)"
                 required: false
-                default: "v0.3.0"
+                default: "v0.4.0"
 
 permissions:
     contents: write
@@ -18,29 +18,15 @@ jobs:
     release-alpine-musl:
         name: Build & Release x86_64-unknown-linux-musl
         runs-on: ubuntu-latest
-        env:
-            CARGO_TERM_COLOR: always
-            CARGO_INCREMENTAL: 0
         steps:
             - uses: actions/checkout@v4
 
-            - name: Install musl-tools
-              run: |
-                  sudo apt-get update
-                  sudo apt-get install -y musl-tools
-
-            - uses: dtolnay/rust-toolchain@stable
+            - uses: actions/setup-go@v5
               with:
-                  targets: x86_64-unknown-linux-musl
+                  go-version-file: go.mod
+                  cache: true
 
-            - uses: Swatinem/rust-cache@v2
-              with:
-                  shared-key: "alpine-musl-release"
-                  cache-all-crates: true
-                  save-if: "true"
-                  cache-on-failure: true
-
-            - name: Build static Alpine musl binary and bundle
+            - name: Build static Alpine Go binary and bundle
               run: |
                   VERSION="${GITHUB_REF_NAME}"
                   if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
@@ -62,10 +48,10 @@ jobs:
                     gh release upload "${VERSION}" "${PKG}" "${BIN}" "${SUM}" --clobber
                   else
                     gh release create "${VERSION}" "${PKG}" "${BIN}" "${SUM}" \
-                      --title "${VERSION} — AI Virtual Office (Alpine Linux x86_64 Static musl)" \
-                      --notes "Rilis AI Virtual Office ${VERSION}:
+                      --title "${VERSION} — AI Virtual Office (Go Static Binary for Alpine x86_64)" \
+                      --notes "Rilis AI Virtual Office ${VERSION} (Backend Go + Pure-Go SQLite):
+                  - Password Akses Web Wajib (otomatis tersimpan ke \`.env\` server + sesi permanen di \`localStorage\` browser)
+                  - Interaksi Antar-AI (\`/api/agent/roster\`, \`/api/agent/message\`, SSE \`/api/agent/stream\`, animasi berkas cahaya 2.5D, batas \`max_hops=10\` & aturan non-job maks 3 balasan)
                   - Denah 2.5D Isometric Canvas (Pure HTML5 Canvas 2D + JS Animation, Zero WebGL / Zero CDN)
-                  - 1 AI = 1 Karakter nyata (tanpa nama fiktif) + dukungan Multi-Jobdesc (> 1 jobdesc per AI) & role Manager
-                  - 1-Klik Auto-Update dari UI (unduh binary + verifikasi SHA256 + migrate --force + in-place restart)
-                  - Live Work Feed, Fullscreen, Mobile Tab Layout, serta Skill Multi-Agent"
+                  - 1 AI = 1 Karakter nyata + Multi-Jobdesc + 1-Klik Auto-Update dari GitHub Releases"
                   fi

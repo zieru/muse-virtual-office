@@ -747,6 +747,14 @@
       border-bottom-left-radius: 3px;
     }
 
+    .chat-msg.peer {
+      align-self: flex-start;
+      background: linear-gradient(135deg, rgba(15, 118, 110, 0.32), rgba(14, 116, 144, 0.28));
+      border: 1px solid rgba(45, 212, 191, 0.45);
+      color: #ccfbf1;
+      border-bottom-left-radius: 3px;
+    }
+
     .chat-msg.system {
       align-self: stretch;
       max-width: 100%;
@@ -754,6 +762,12 @@
       border: 1px dashed rgba(34, 211, 238, 0.4);
       color: #a5f3fc;
       font-size: 11px;
+    }
+
+    .modal-backdrop.auth-gate {
+      z-index: 300;
+      background: rgba(2, 6, 23, 0.9);
+      backdrop-filter: blur(12px);
     }
 
     .chat-meta { font-size: 10px; opacity: 0.72; margin-bottom: 2px; }
@@ -960,13 +974,14 @@
           <span class="pulse-dot"></span>
           <span id="conn-text">Menghubungkan...</span>
         </div>
-        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.3.0</button>
+        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.4.0</button>
         <button id="btn-update-ready" class="btn-update-ready" type="button" title="Update otomatis dari GitHub Release terbaru">&#x2B06; Update</button>
       </div>
 
       <div class="header-actions">
         <button id="btn-add-agent" class="btn" type="button">+ <span class="btn-label-hide-sm">Tambah Agent</span></button>
         <button id="btn-fullscreen" class="btn" type="button" title="Mode Layar Penuh">&#x26F6; <span class="btn-label-hide-sm">Fullscreen</span></button>
+        <button id="btn-lock" class="btn" type="button" title="Kunci Dashboard di Browser Ini">&#x1F512;</button>
         <button id="btn-meeting" class="btn btn-primary" type="button">Panggil Meeting</button>
       </div>
     </header>
@@ -1184,6 +1199,30 @@
     </div>
   </div>
 
+  <!-- Mandatory First-Time Password Setup / Login Gate -->
+  <div id="auth-gate" class="modal-backdrop auth-gate" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:410px;">
+      <h3 id="auth-title">&#x1F512; Set Password Akses Web (Wajib)</h3>
+      <p id="auth-desc" style="font-size:12px;color:#cbd5e1;line-height:1.5;margin-bottom:12px;">
+        Buat password akses dashboard. Password akan tersimpan di <code>.env</code> server dan browser ini menyimpan sesi secara permanen di <code>localStorage</code>.
+      </p>
+      <form id="auth-form">
+        <div class="form-field">
+          <label for="auth-pw">Password Akses Web</label>
+          <input id="auth-pw" class="form-control" type="password" required minlength="4" placeholder="Minimal 4 karakter..." autocomplete="current-password" />
+        </div>
+        <div id="auth-confirm-wrap" class="form-field">
+          <label for="auth-pw-confirm">Konfirmasi Password</label>
+          <input id="auth-pw-confirm" class="form-control" type="password" minlength="4" placeholder="Ketik ulang password..." autocomplete="new-password" />
+        </div>
+        <div id="auth-err" style="display:none;font-size:12px;color:#fca5a5;background:rgba(127,29,29,0.4);padding:8px 10px;border-radius:8px;margin-bottom:10px;"></div>
+        <div class="modal-actions">
+          <button id="auth-submit-btn" class="btn btn-primary" type="submit" style="width:100%;">Simpan &amp; Masuk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     (() => {
       const ROOMS = {
@@ -1228,10 +1267,12 @@
         meetingActive: false,
         meetingSummary: null,
         onlineAgents: new Set(),
-        versionInfo: { current_version: "v0.3.0", latest_version: "v0.3.0", update_available: false, release_url: "" },
+        versionInfo: { current_version: "v0.4.0", latest_version: "v0.4.0", update_available: false, release_url: "" },
         editingSlug: null,
         modalJobs: [],
         simActors: new Map(), // slug -> { x, y, targetX, targetY, waypoints, room, facing, phase, slotIdx, screenX, screenY, bubbleY }
+        peerBeams: [],
+        eventSource: null,
       };
 
       const cam = {
@@ -1901,6 +1942,48 @@
         }
       }
 
+      function drawPeerBeams(now) {
+        state.peerBeams = state.peerBeams.filter((b) => (now - b.startMs) < b.durationMs);
+        for (const beam of state.peerBeams) {
+          const from = state.simActors.get(beam.from);
+          const to = state.simActors.get(beam.to);
+          if (!from || !to) continue;
+          const p0 = iso(from.x, from.y, 1.5);
+          const p1 = iso(to.x, to.y, 1.5);
+          const midX = (p0.x + p1.x) * 0.5;
+          const midY = Math.min(p0.y, p1.y) - 36 * p0.s;
+          const t = Math.min(1, (now - beam.startMs) / 900);
+          const orbX = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * midX + t * t * p1.x;
+          const orbY = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * midY + t * t * p1.y;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.quadraticCurveTo(midX, midY, p1.x, p1.y);
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = beam.kind === "delegate" ? "#f59e0b" : "#22d3ee";
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = ctx.strokeStyle;
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+
+          ctx.font = `700 ${Math.max(9, Math.round(10.5 * p0.s))}px ${getComputedStyle(document.body).fontFamily}`;
+          ctx.textAlign = "center";
+          const tw = ctx.measureText(beam.label).width + 12;
+          ctx.fillStyle = "rgba(11, 18, 34, 0.9)";
+          ctx.fillRect(midX - tw * 0.5, midY - 18, tw, 16);
+          ctx.fillStyle = "#67e8f9";
+          ctx.fillText(beam.label, midX, midY - 6);
+          ctx.restore();
+        }
+      }
+
       let lastFrame = performance.now();
       function renderLoop(now) {
         requestAnimationFrame(renderLoop);
@@ -1920,6 +2003,7 @@
         const drawables = buildSceneDrawables(now);
         for (const d of drawables) d.fn();
         drawAllRoomLabels();
+        drawPeerBeams(now);
 
         ctx.restore();
         syncBubbles();
@@ -2120,9 +2204,10 @@
           html += `<div class="chat-msg system"><div class="chat-meta">Koordinasi Command &amp; Meeting</div><div class="chat-body">${esc(state.meetingSummary)}</div></div>`;
         }
         for (const m of items) {
-          const cls = m.sender === "user" ? "user" : "agent";
-          const pending = m.sender === "user" && m.reply_status === "pending" ? " (menunggu agent)" : "";
-          html += `<div class="chat-msg ${cls}"><div class="chat-meta">${esc(m.sender_name || m.sender)} • ${formatTime(m.created_at)}${pending}</div><div class="chat-body">${esc(m.message)}</div></div>`;
+          const cls = m.sender === "user" ? "user" : (m.sender === "peer" ? "peer" : "agent");
+          const pending = (m.sender === "user" || m.sender === "peer") && m.reply_status === "pending" ? " (menunggu)" : "";
+          const prefix = m.sender === "peer" ? "\uD83E\uDD16 " : "";
+          html += `<div class="chat-msg ${cls}"><div class="chat-meta">${prefix}${esc(m.sender_name || m.sender)} • ${formatTime(m.created_at)}${pending}</div><div class="chat-body">${esc(m.message)}</div></div>`;
         }
         el.chatMessages.innerHTML = html || `<div style="font-size:11.5px;color:var(--text-muted);margin:auto 0;text-align:center;">Belum ada command untuk agent ini.</div>`;
         el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
@@ -2169,7 +2254,7 @@
         const agent = selectedAgent();
         if (!agent) return;
         if (!confirm(`Hapus agent ${agent.name}?`)) return;
-        await fetch(`/api/agents/${encodeURIComponent(agent.slug)}`, { method: "DELETE" });
+        await apiFetch(`/api/agents/${encodeURIComponent(agent.slug)}`, { method: "DELETE" });
         await loadState();
       });
 
@@ -2290,10 +2375,150 @@
         }
       });
 
-      // ======================== 1-CLICK GITHUB RELEASE UPDATER ========================
+      // ======================== WEB AUTH & 1-CLICK GITHUB RELEASE UPDATER ========================
+      const WEB_TOKEN_KEY = "voffice_web_token";
+      const getWebToken = () => localStorage.getItem(WEB_TOKEN_KEY) || "";
+      const setWebToken = (t) => localStorage.setItem(WEB_TOKEN_KEY, t || "");
+      const clearWebToken = () => localStorage.removeItem(WEB_TOKEN_KEY);
+
+      async function apiFetch(url, options = {}) {
+        const headers = Object.assign({}, options.headers || {});
+        const tok = getWebToken();
+        if (tok) headers["X-VOffice-Web-Token"] = tok;
+        const res = await fetch(url, Object.assign({}, options, { headers }));
+        if (res.status === 401) {
+          let info = {};
+          try { info = await res.clone().json(); } catch (_) {}
+          clearWebToken();
+          if (state.eventSource) {
+            state.eventSource.close();
+            state.eventSource = null;
+          }
+          setConn(false, "Terkunci");
+          openAuthGate(Boolean(info.setup_required));
+        }
+        return res;
+      }
+
+      const authEl = {
+        gate: document.getElementById("auth-gate"),
+        title: document.getElementById("auth-title"),
+        desc: document.getElementById("auth-desc"),
+        form: document.getElementById("auth-form"),
+        pw: document.getElementById("auth-pw"),
+        confirmWrap: document.getElementById("auth-confirm-wrap"),
+        pwConfirm: document.getElementById("auth-pw-confirm"),
+        err: document.getElementById("auth-err"),
+        submitBtn: document.getElementById("auth-submit-btn"),
+      };
+      let authModeSetup = false;
+
+      function openAuthGate(isSetup) {
+        authModeSetup = Boolean(isSetup);
+        authEl.err.style.display = "none";
+        authEl.pw.value = "";
+        authEl.pwConfirm.value = "";
+        if (authModeSetup) {
+          authEl.title.textContent = "\uD83D\uDD12 Set Password Akses Web (Wajib)";
+          authEl.desc.textContent = "Password belum diatur. Buat password akses sekarang — akan disimpan otomatis ke .env server dan disimpan permanen di browser ini.";
+          authEl.confirmWrap.style.display = "block";
+          authEl.pwConfirm.required = true;
+          authEl.submitBtn.textContent = "Simpan & Masuk";
+        } else {
+          authEl.title.textContent = "\uD83D\uDD10 Masuk AI Virtual Office";
+          authEl.desc.textContent = "Masukkan password akses web. Sesi disimpan permanen di browser ini (localStorage) agar tidak perlu login ulang.";
+          authEl.confirmWrap.style.display = "none";
+          authEl.pwConfirm.required = false;
+          authEl.submitBtn.textContent = "Buka Dashboard";
+        }
+        authEl.gate.classList.add("open");
+        setTimeout(() => authEl.pw.focus(), 60);
+      }
+
+      async function bootDashboard() {
+        authEl.gate.classList.remove("open");
+        await loadState();
+        connectSSE();
+        checkVersion();
+      }
+
+      authEl.form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        authEl.err.style.display = "none";
+        const password = authEl.pw.value.trim();
+        if (authModeSetup && password.length < 4) {
+          authEl.err.textContent = "Password minimal 4 karakter.";
+          authEl.err.style.display = "block";
+          return;
+        }
+        if (authModeSetup && password !== authEl.pwConfirm.value.trim()) {
+          authEl.err.textContent = "Konfirmasi password tidak cocok.";
+          authEl.err.style.display = "block";
+          return;
+        }
+        authEl.submitBtn.disabled = true;
+        try {
+          const endpoint = authModeSetup ? "/api/auth/setup" : "/api/auth/login";
+          const payload = authModeSetup
+            ? { password, confirm_password: authEl.pwConfirm.value.trim() }
+            : { password };
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.token) {
+            setWebToken(data.token);
+            await bootDashboard();
+          } else if (data.setup_required) {
+            openAuthGate(true);
+          } else {
+            authEl.err.textContent = data.error || data.message || "Autentikasi gagal.";
+            authEl.err.style.display = "block";
+          }
+        } catch (_) {
+          authEl.err.textContent = "Gagal menghubungi server.";
+          authEl.err.style.display = "block";
+        } finally {
+          authEl.submitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("btn-lock").addEventListener("click", () => {
+        clearWebToken();
+        if (state.eventSource) {
+          state.eventSource.close();
+          state.eventSource = null;
+        }
+        setConn(false, "Terkunci");
+        openAuthGate(false);
+      });
+
+      async function initAuth() {
+        try {
+          const headers = {};
+          const tok = getWebToken();
+          if (tok) headers["X-VOffice-Web-Token"] = tok;
+          const res = await fetch("/api/auth/status", { headers });
+          const data = await res.json();
+          if (!data.configured) {
+            openAuthGate(true);
+          } else if (!data.authenticated) {
+            clearWebToken();
+            openAuthGate(false);
+          } else {
+            await bootDashboard();
+          }
+        } catch (_) {
+          openAuthGate(false);
+        }
+      }
+
       async function checkVersion(force = false) {
         try {
-          const res = await fetch(`/api/system/version${force ? "?force=1" : ""}`);
+          const res = await apiFetch(`/api/system/version${force ? "?force=1" : ""}`);
+          if (!res.ok) return;
           const data = await res.json();
           if (!data?.ok) return;
           state.versionInfo = data;
@@ -2344,7 +2569,7 @@
         el.btnConfirmUpdate.textContent = "Mengunduh...";
         el.updateErr.style.display = "none";
         try {
-          const res = await fetch("/api/system/update", { method: "POST" });
+          const res = await apiFetch("/api/system/update", { method: "POST" });
           const data = await res.json();
           if (res.ok && data.updated) {
             el.updateModal.classList.remove("open");
@@ -2413,7 +2638,7 @@
 
       // ======================== NETWORK / SSE ========================
       async function postJson(url, body) {
-        const res = await fetch(url, {
+        const res = await apiFetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -2422,7 +2647,7 @@
       }
 
       async function patchJson(url, body) {
-        const res = await fetch(url, {
+        const res = await apiFetch(url, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -2439,7 +2664,8 @@
 
       async function loadState() {
         try {
-          const res = await fetch("/api/state");
+          const res = await apiFetch("/api/state");
+          if (!res.ok) return;
           const data = await res.json();
           if (!data?.ok) return;
           state.agents = data.agents || [];
@@ -2453,7 +2679,14 @@
       }
 
       function connectSSE() {
-        const es = new EventSource("/api/stream");
+        if (state.eventSource) {
+          state.eventSource.close();
+          state.eventSource = null;
+        }
+        const token = getWebToken();
+        if (!token) return;
+        const es = new EventSource(`/api/stream?web_token=${encodeURIComponent(token)}`);
+        state.eventSource = es;
         es.addEventListener("connected", (e) => {
           setConn(true, "ONLINE • Laravel Rust");
           const d = JSON.parse(e.data || "{}");
@@ -2493,6 +2726,19 @@
           }
           renderChats();
         });
+        es.addEventListener("peer_message", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.from_agent && d.to_agent) {
+            state.peerBeams.push({
+              from: d.from_agent,
+              to: d.to_agent,
+              label: `${d.from_name || d.from_agent} \u2192 ${d.to_name || d.to_agent}`,
+              kind: d.kind || "chat",
+              startMs: performance.now(),
+              durationMs: 3000,
+            });
+          }
+        });
         es.addEventListener("meeting_toggled", (e) => {
           const d = JSON.parse(e.data || "{}");
           state.meetingActive = Boolean(d.active);
@@ -2508,9 +2754,7 @@
         es.onerror = () => setConn(false, "Reconnecting...");
       }
 
-      loadState();
-      connectSSE();
-      checkVersion();
+      initAuth();
       requestAnimationFrame(renderLoop);
     })();
   </script>

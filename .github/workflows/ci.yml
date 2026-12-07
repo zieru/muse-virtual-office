@@ -13,23 +13,16 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    rust-test:
-        name: Rust Tests (SQLite)
+    go-test:
+        name: Go Tests (SQLite)
         runs-on: ubuntu-latest
-        env:
-            CARGO_TERM_COLOR: always
-            CARGO_INCREMENTAL: 0
         steps:
             - uses: actions/checkout@v4
 
-            - uses: dtolnay/rust-toolchain@stable
-
-            - uses: Swatinem/rust-cache@v2
+            - uses: actions/setup-go@v5
               with:
-                  shared-key: "ci-sqlite-test"
-                  cache-all-crates: true
-                  save-if: "true"
-                  cache-on-failure: true
+                  go-version-file: go.mod
+                  cache: true
 
             - name: Test
-              run: cargo test
+              run: go test -v ./...

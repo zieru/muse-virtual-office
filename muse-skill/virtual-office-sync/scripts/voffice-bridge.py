@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Outbound Command & Chat Bridge for AI Agents -> Virtual Office v0.2.0 (Laravel Rust).
+Outbound Command & Peer Chat Bridge for AI Agents -> Virtual Office v0.4.0 (Laravel Rust).
 Zero third-party dependencies (Python 3 stdlib only).
 
-Polls GET $VOFFICE_URL/api/agent/inbox?agent=<id>, generates a reply via
-AGENT_LLM_URL (OpenAI-compatible gateway) or generic status fallback, and posts
-back to POST $VOFFICE_URL/api/agent/reply.
+Polls GET $VOFFICE_URL/api/agent/inbox?agent=<id> (handles both human Commander
+commands and peer AI messages), includes teammate jobdescs + room positions and
+recent office activity in the LLM context, and posts replies to POST /api/agent/reply.
 """
 
 import argparse
@@ -45,9 +45,33 @@ def call_agent_llm(item: dict) -> str | None:
     logs = item.get("recent_logs") or []
     logs_text = "\n".join(f"- {l.get('message', '')}" for l in logs[:5]) or "- Belum ada log baru."
 
+    office_activity = item.get("recent_office_activity") or []
+    office_text = "\n".join(f"- {l.get('message', '')}" for l in office_activity[:6]) or "- Tidak ada."
+
+    teammates = item.get("teammates") or []
+    team_lines = []
+    for t in teammates:
+        mgr = " [Manager]" if t.get("is_manager") else ""
+        jobs = ", ".join(t.get("jobdescs") or [])
+        team_lines.append(
+            f"- {t.get('name')} ({t.get('slug')}{mgr}) @ {t.get('room_label')} | Jobdesc: [{jobs}] | Status: {t.get('status')} ({t.get('progress')}%)"
+        )
+    team_text = "\n".join(team_lines) or "- Belum ada rekan AI lain."
+
+    sender_note = ""
+    if item.get("sender") == "peer":
+        sender_note = (
+            f"\nPesan ini dikirim oleh rekan AI '{item.get('from_agent')}' "
+            f"(hop ke-{item.get('hop_count', 1)} dari batas maksimal {item.get('max_hops', 10)}). "
+            "Jika ini obrolan santai / non-job dan hop >= 3, akhiri percakapan dengan ringkas & sopan."
+        )
+
     system_prompt = (
         f"{item.get('system_prompt', '')}\n\n"
-        f"Log aktivitas terbaru:\n{logs_text}\n\n"
+        f"Daftar Rekan AI & Posisi:\n{team_text}\n\n"
+        f"Log aktivitas kamu:\n{logs_text}\n\n"
+        f"Aktivitas terbaru seluruh kantor:\n{office_text}"
+        f"{sender_note}\n\n"
         "Jawablah singkat, jelas, dan natural dalam bahasa Indonesia (maksimal 3-4 kalimat)."
     )
 
@@ -59,7 +83,7 @@ def call_agent_llm(item: dict) -> str | None:
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": item.get("user_message", "")},
+            {"role": "user", "content": f"[{item.get('sender_name', 'User')}] {item.get('user_message', '')}"},
         ],
     }
 
@@ -77,23 +101,30 @@ def call_agent_llm(item: dict) -> str | None:
 
 def agent_fallback(item: dict) -> str:
     agent_name = item.get("agent_name") or item.get("agent", "agent")
-    role = item.get("role") or "AI Agent"
     is_manager = bool(item.get("is_manager", False))
-    room = item.get("current_room", "command")
+    jobs = ", ".join(item.get("jobdescs") or []) or (item.get("agent_role") or "AI Agent")
+    room = item.get("room_label") or item.get("current_room", "command")
     task = item.get("current_task", "")
     progress = item.get("progress", 0)
     status = item.get("status", "working")
     user_msg = item.get("user_message", "").strip()
+
+    prefix = f"[{agent_name} • Manager]" if is_manager else f"[{agent_name}]"
+    if item.get("sender") == "peer":
+        peer = item.get("from_agent") or item.get("sender_name") or "rekan AI"
+        return (
+            f"{prefix} Pesan dari {peer} diterima di {room} (hop {item.get('hop_count', 1)}/{item.get('max_hops', 10)}): "
+            f"\"{user_msg[:75]}\". Saya selaraskan dengan jobdesc ({jobs}) dan tugas aktif '{task}' ({progress}%)."
+        )
+
     logs = item.get("recent_logs") or []
     last_log = logs[0].get("message", "") if logs else ""
-
-    prefix = f"[{agent_name} • Manager]" if is_manager else f"[{agent_name} • {role}]"
     base = (
-        f"{prefix} Command \"{user_msg[:80]}\" diterima di ruang {room}. "
-        f"Status saat ini: {status} ({progress}%), fokus tugas: '{task}'."
+        f"{prefix} Command \"{user_msg[:80]}\" diterima di {room}. "
+        f"Status: {status} ({progress}%), jobdesc: [{jobs}], fokus: '{task}'."
     )
     if last_log:
-        base += f" Aktivitas terakhir: {last_log}"
+        base += f" Log terakhir: {last_log}"
     return base
 
 
@@ -122,13 +153,13 @@ def process_once(voffice_url: str, api_key: str, agent_id: str = "") -> int:
             timeout=5.0,
         )
         handled += 1
-        print(f"[bridge] Replied to message #{item['message_id']} as {item['agent']}")
+        print(f"[bridge] Replied to message #{item['message_id']} ({item.get('sender')}) as {item['agent']}")
 
     return handled
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Virtual Office Outbound Command & Chat Bridge")
+    parser = argparse.ArgumentParser(description="Virtual Office Outbound Command & Peer Chat Bridge")
     parser.add_argument("--agent", default=env_str("VOFFICE_AGENT_ID"), help="Filter inbox for this agent slug")
     parser.add_argument("--once", action="store_true", help="Poll once and exit")
     parser.add_argument("--interval", type=float, default=1.2, help="Polling interval in seconds")
