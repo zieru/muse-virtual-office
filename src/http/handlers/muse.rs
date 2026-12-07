@@ -1,20 +1,28 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
 use serde_json::json;
 
+use crate::http::handlers::office::demote_other_managers;
 use crate::models::{ActivityLog, Agent, ChatMessage};
-use crate::services::{OfficeHub, persona, seeder};
+use crate::services::{OfficeHub, persona};
 
 #[laravel::input]
 #[validate(anyone)]
-pub struct MuseEventInput {
+pub struct AgentEventInput {
     #[transform(lowercase)]
-    #[validate(required, one_of("rina", "bima", "muse"))]
+    #[validate(required, alpha_dash, max_length(64))]
     pub agent: String,
+    #[validate(max_length(120))]
+    pub name: Option<String>,
+    #[validate(max_length(160))]
+    pub role: Option<String>,
+    pub is_manager: Option<bool>,
+    #[validate(max_length(24))]
+    pub avatar_color: Option<String>,
     #[transform(lowercase)]
     pub room: Option<String>,
     #[transform(lowercase)]
+    #[validate(one_of("working", "idle", "need_approval", "offline"))]
     pub status: Option<String>,
     #[validate(max_length(240))]
     pub task: Option<String>,
@@ -30,77 +38,134 @@ pub struct MuseEventInput {
 
 #[laravel::input]
 #[validate(anyone)]
-pub struct MuseReplyInput {
+pub struct AgentReplyInput {
     #[transform(lowercase)]
-    #[validate(required, one_of("rina", "bima", "muse"))]
+    #[validate(required, alpha_dash, max_length(64))]
     pub agent: String,
     #[validate(required, max_length(4000))]
     pub message: String,
     pub in_reply_to: Option<i64>,
 }
 
+#[laravel::query]
+pub struct InboxQuery {
+    pub agent: Option<String>,
+}
+
 pub async fn ingest_event(
     hub: Inject<OfficeHub>,
-    Valid(input): Valid<MuseEventInput>,
+    Valid(input): Valid<AgentEventInput>,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    hub.touch_muse_heartbeat();
-    seeder::ensure_seeded().await?;
+    hub.touch_agent_heartbeat(&input.agent);
 
-    if let Some(room) = input.room.as_deref()
-        && !matches!(room, "riset" | "bizdev" | "operasional" | "meeting")
-    {
-        invalid!(room => "Ruangan harus salah satu dari: riset, bizdev, operasional, meeting.");
+    if input.is_manager == Some(true) {
+        demote_other_managers(&input.agent).await?;
     }
 
-    if let Some(status) = input.status.as_deref()
-        && !matches!(status, "working" | "idle" | "need_approval")
-    {
-        invalid!(status => "Status harus salah satu dari: working, idle, need_approval.");
-    }
+    let mut agent = match Agent::first_where(Agent::slug.eq(input.agent.as_str())).await? {
+        Some(mut existing) => {
+            let from_room = existing.current_room.clone();
+            let to_room = input
+                .room
+                .as_deref()
+                .map(persona::normalize_room)
+                .unwrap_or_else(|| existing.current_room.clone());
+            let next_name = input.name.unwrap_or_else(|| existing.name.clone());
+            let next_role = input.role.unwrap_or_else(|| existing.role.clone());
+            let next_status = input.status.unwrap_or_else(|| existing.status.clone());
+            let next_task = input.task.unwrap_or_else(|| existing.current_task.clone());
+            let next_progress = input.progress.unwrap_or(existing.progress).clamp(0, 100);
+            let next_thought = input.thought.unwrap_or_else(|| next_task.clone());
+            let next_manager = input.is_manager.unwrap_or(existing.is_manager);
+            let next_color = input
+                .avatar_color
+                .unwrap_or_else(|| existing.avatar_color.clone());
 
-    let mut agent = Agent::first_where(Agent::slug.eq(input.agent.as_str()))
-        .await?
-        .or_abort(404)?;
+            update!(existing {
+                name: next_name,
+                role: next_role,
+                current_room: to_room.clone(),
+                status: next_status.clone(),
+                current_task: next_task.clone(),
+                progress: next_progress,
+                thought_bubble: next_thought,
+                is_manager: next_manager,
+                avatar_color: next_color,
+            })
+            .await?;
 
-    let from_room = agent.current_room.clone();
-    let to_room = input.room.unwrap_or_else(|| agent.current_room.clone());
-    let next_status = input.status.unwrap_or_else(|| agent.status.clone());
-    let next_task = input.task.unwrap_or_else(|| agent.current_task.clone());
-    let next_progress = input.progress.unwrap_or(agent.progress).clamp(0, 100);
-    let next_thought = input.thought.unwrap_or_else(|| next_task.clone());
+            (existing, Some(from_room))
+        }
+        None => {
+            let is_manager = input.is_manager.unwrap_or(false);
+            let default_room = if is_manager { "command" } else { "ops" };
+            let to_room = input
+                .room
+                .as_deref()
+                .map(persona::normalize_room)
+                .unwrap_or_else(|| default_room.to_owned());
+            let name = input.name.unwrap_or_else(|| input.agent.clone());
+            let role = input.role.unwrap_or_else(|| {
+                if is_manager {
+                    "Manager / Koordinator".to_owned()
+                } else {
+                    "AI Worker Agent".to_owned()
+                }
+            });
+            let status = input.status.unwrap_or_else(|| "working".to_owned());
+            let task = input
+                .task
+                .unwrap_or_else(|| format!("{name} aktif mengerjakan tugas"));
+            let progress = input.progress.unwrap_or(10).clamp(0, 100);
+            let thought = input.thought.unwrap_or_else(|| task.clone());
+            let color = input
+                .avatar_color
+                .unwrap_or_else(|| persona::pick_color(&input.agent).to_owned());
 
-    update!(agent {
-        current_room: to_room.clone(),
-        status: next_status.clone(),
-        current_task: next_task.clone(),
-        progress: next_progress,
-        thought_bubble: next_thought,
-    })
-    .await?;
+            let created = create!(Agent {
+                slug: input.agent.clone(),
+                name,
+                role,
+                home_room: to_room.clone(),
+                current_room: to_room.clone(),
+                status,
+                current_task: task,
+                progress,
+                thought_bubble: thought,
+                is_manager,
+                avatar_color: color,
+            })
+            .await?;
+
+            (created, None)
+        }
+    };
+
+    let (agent, from_room) = (&mut agent.0, agent.1);
 
     let log_message = input.log.unwrap_or_else(|| {
         format!(
             "{} di {} — {} ({}%)",
             agent.name,
-            persona::room_label(&to_room),
-            next_task,
-            next_progress
+            persona::room_label(&agent.current_room),
+            agent.current_task,
+            agent.progress
         )
     });
-    let event_type = input.event_type.unwrap_or_else(|| "muse_event".to_owned());
+    let event_type = input.event_type.unwrap_or_else(|| "agent_event".to_owned());
 
     let log = create!(ActivityLog {
         agent_slug: agent.slug.clone(),
         event_type,
-        from_room: Some(from_room),
-        to_room: Some(to_room),
-        status: next_status,
-        progress: next_progress,
+        from_room,
+        to_room: Some(agent.current_room.clone()),
+        status: agent.status.clone(),
+        progress: agent.progress,
         message: log_message,
     })
     .await?;
 
-    hub.emit("agent_updated", json!({ "agent": &agent }));
+    hub.emit("agent_updated", json!({ "agent": &*agent }));
     hub.emit("log_added", json!({ "log": &log }));
 
     Ok(Json(json!({
@@ -110,16 +175,40 @@ pub async fn ingest_event(
     })))
 }
 
-pub async fn poll_inbox(hub: Inject<OfficeHub>) -> laravel::Result<Json<serde_json::Value>> {
-    hub.touch_muse_heartbeat();
-    seeder::ensure_seeded().await?;
+pub async fn poll_inbox(
+    Query(query): Query<InboxQuery>,
+    hub: Inject<OfficeHub>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let filter_slug = query
+        .agent
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase());
 
-    let pending = ChatMessage::query()
-        .filter(ChatMessage::sender.eq("user") & ChatMessage::reply_status.eq("pending"))
-        .order_by(ChatMessage::id.asc())
-        .limit(20)
-        .get()
-        .await?;
+    if let Some(slug) = filter_slug.as_deref() {
+        hub.touch_agent_heartbeat(slug);
+    }
+
+    let pending = if let Some(slug) = filter_slug.as_deref() {
+        ChatMessage::query()
+            .filter(
+                ChatMessage::sender.eq("user")
+                    & ChatMessage::reply_status.eq("pending")
+                    & ChatMessage::agent_slug.eq(slug),
+            )
+            .order_by(ChatMessage::id.asc())
+            .limit(20)
+            .get()
+            .await?
+    } else {
+        ChatMessage::query()
+            .filter(ChatMessage::sender.eq("user") & ChatMessage::reply_status.eq("pending"))
+            .order_by(ChatMessage::id.asc())
+            .limit(20)
+            .get()
+            .await?
+    };
 
     let agents = Agent::query().order_by(Agent::id.asc()).get().await?;
     let mut items = Vec::with_capacity(pending.len());
@@ -140,11 +229,12 @@ pub async fn poll_inbox(hub: Inject<OfficeHub>) -> laravel::Result<Json<serde_js
             "agent": agent.slug,
             "agent_name": agent.name,
             "agent_role": agent.role,
+            "is_manager": agent.is_manager,
             "current_room": agent.current_room,
             "status": agent.status,
             "current_task": agent.current_task,
             "progress": agent.progress,
-            "system_prompt": persona::system_prompt_for(agent),
+            "system_prompt": persona::system_prompt_for(agent, &agents),
             "user_message": msg.message,
             "sender_name": msg.sender_name,
             "recent_logs": recent_logs,
@@ -159,10 +249,9 @@ pub async fn poll_inbox(hub: Inject<OfficeHub>) -> laravel::Result<Json<serde_js
 
 pub async fn post_reply(
     hub: Inject<OfficeHub>,
-    Valid(input): Valid<MuseReplyInput>,
+    Valid(input): Valid<AgentReplyInput>,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    hub.touch_muse_heartbeat();
-    seeder::ensure_seeded().await?;
+    hub.touch_agent_heartbeat(&input.agent);
 
     let agent = Agent::first_where(Agent::slug.eq(input.agent.as_str()))
         .await?

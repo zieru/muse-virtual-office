@@ -1,107 +1,116 @@
 ---
 name: virtual-office-sync
-description: Sinkronkan pergerakan, status tugas, progres (%), dan balasan Live Chat Agent Muse (serta sub-persona Rina & Bima) ke backend Laravel Rust Virtual Office melalui HTTPS publik.
+description: Sinkronkan identitas agent AI Anda sendiri, pergerakan ruangan, status tugas, progres (%), Live Work Feed, dan command/chat dari Virtual Office melalui HTTPS publik.
 ---
 
-# Virtual Office Sync (Agent Muse Skill)
+# Virtual Office Sync (Multi-Agent Skill v0.2.0)
 
-Gunakan skill ini setiap kali **Agent Muse** memulai tugas baru, berpindah fase pekerjaan, membutuhkan persetujuan user, atau menyelesaikan task, agar avatar **Rina**, **Bima**, dan **Manager Muse** di `virtual-office.html` bergerak secara *real-time*.
+Gunakan skill ini pada setiap **AI Agent** (misalnya 1 Manager Agent + beberapa Worker Agent) agar agent mendaftarkan **identitasnya sendiri** secara dinamis ke Virtual Office, melaporkan aktivitas kerja secara *real-time* ke Live Work Feed, dan menerima command langsung dari panel Command & Chat.
 
 ---
 
-## 1. Environment Wajib di Server Muse
+## 1. Environment Wajib di Setiap Server / Runtime Agent
 
-Pastikan environment berikut tersedia di VM / server tempat Agent Muse berjalan:
+Setiap agent cukup mengatur environment miliknya sendiri:
 
 ```bash
-export VOFFICE_URL="https://domain-virtual-office-anda.com"
+export VOFFICE_URL="https://voffice.example.com"
 export VOFFICE_API_KEY="voffice-secret-change-me"
+
+# Identitas unik agent (dikirim otomatis ke Virtual Office)
+export VOFFICE_AGENT_ID="architect-ai"
+export VOFFICE_AGENT_NAME="Architect AI"
+export VOFFICE_AGENT_ROLE="Engineering Manager"
+export VOFFICE_IS_MANAGER="true"          # Set "true" hanya untuk 1 Manager utama, lainnya "false"
+export VOFFICE_AGENT_COLOR="#f59e0b"      # Opsional: warna avatar hex
 ```
 
-Opsional (untuk `voffice-bridge.py` agar balasan chat diteruskan ke OpenAI-compatible gateway seperti `museai-agent`):
+Opsional (untuk `voffice-bridge.py` jika ingin balasan command diteruskan ke OpenAI-compatible gateway):
 
 ```bash
-export MUSE_LLM_URL="http://127.0.0.1:8765/api/v1/chat/completions"
-export MUSE_LLM_MODEL="muse/muse_01"
-export MUSE_LLM_API_KEY=""
+export AGENT_LLM_URL="http://127.0.0.1:8765/api/v1/chat/completions"
+export AGENT_LLM_MODEL="gpt-4o-mini"
+export AGENT_LLM_API_KEY=""
 ```
 
 ---
 
-## 2. Aturan Pemetaan Fase Kerja -> Agen & Ruangan
+## 2. Pemetaan 4 Ruangan Fleksibel
 
-| Jenis Pekerjaan Muse | `agent` | `room` | `status` | Contoh `thought` |
-| :--- | :--- | :--- | :--- | :--- |
-| Riset web, baca dokumentasi, analisis tren & pasar | `rina` | `riset` | `working` | `"Riset tren AI & benchmark..."` |
-| Hunting bounty `make.fun`, susun proposal, strategi bisnis | `bima` | `bizdev` | `working` | `"Hunting bounty make.fun"` |
-| Coding, editing file, build, testing, deploy server | `muse` *(atau agen aktif)* | `operasional` | `working` | `"Coding & deploy binary"` |
-| Perencanaan awal, koordinasi tim, ringkasan selesai | `muse` | `meeting` | `working` / `idle` | `"Koordinasi & rangkum hasil"` |
-| Terhenti menunggu konfirmasi / input sensitif user | *(agen terkait)* | *(ruang aktif)* | `need_approval` | `"Butuh approval Anda!"` |
+| Jenis Pekerjaan | `room` (alias diterima) | `status` | Contoh `thought` |
+| :--- | :--- | :--- | :--- |
+| Koordinasi, briefing, terima command utama, rangkuman | `command` *(atau `meeting`)* | `working` / `idle` | `"Menyusun arahan tim..."` |
+| Riset web, baca dokumentasi, analisis data & benchmark | `riset` *(atau `research`)* | `working` | `"Analisis benchmark & data..."` |
+| Perencanaan produk, strategi, proposal, ROI | `strategy` *(atau `bizdev`)* | `working` | `"Menyusun strategi eksekusi"` |
+| Coding, testing, debugging, build, deploy server | `ops` *(atau `operasional`)* | `working` | `"Deploy & verifikasi service"` |
+| Menunggu konfirmasi / keputusan user | *(ruang aktif)* | `need_approval` | `"Butuh konfirmasi user!"` |
 
 ---
 
-## 3. Cara Mengirim Event Pergerakan (Fail-Safe Non-Blocking)
+## 3. Mengirim Event Registrasi & Pergerakan (Fail-Safe Non-Blocking)
 
-Selalu gunakan script `scripts/voffice-event.sh` (timeout maks 3 detik, tidak akan membuat tugas Muse macet jika server Virtual Office sedang offline):
+Gunakan `scripts/voffice-event.sh` (timeout maks 3 detik agar pekerjaan utama agent tidak pernah terhambat):
 
 ```bash
-# Mulai perencanaan di Ruang Meeting
+# 1. Manager Agent melapor di Command & Meeting Room (otomatis terdaftar jika belum ada)
 bash scripts/voffice-event.sh \
-  --agent muse \
-  --room meeting \
+  --agent "$VOFFICE_AGENT_ID" \
+  --name "$VOFFICE_AGENT_NAME" \
+  --role "$VOFFICE_AGENT_ROLE" \
+  --manager "$VOFFICE_IS_MANAGER" \
+  --room command \
   --status working \
-  --progress 15 \
-  --task "Menyusun rencana eksekusi task" \
-  --thought "Merancang plan..." \
-  --log "Manager Muse memulai orkestrasi task baru."
+  --progress 20 \
+  --task "Memecah command user ke tim agent" \
+  --thought "Orkestrasi task..." \
+  --log "Manager menerima command dan membagi tugas ke worker."
 
-# Fase riset -> gerakkan Rina di Ruang Riset
+# 2. Worker Agent Riset melapor di Research & Analysis Room
 bash scripts/voffice-event.sh \
-  --agent rina \
+  --agent "researcher-ai" \
+  --name "Researcher AI" \
+  --role "Deep Research Analyst" \
+  --manager false \
   --room riset \
   --status working \
-  --progress 45 \
-  --task "Mengumpulkan data tren & referensi teknis" \
-  --thought "Analisis sinyal tren..."
+  --progress 50 \
+  --task "Mengumpulkan referensi teknis & benchmark" \
+  --thought "Membaca dokumentasi..." \
+  --log "Menemukan 3 referensi arsitektur yang relevan."
 
-# Fase bounty / bizdev -> gerakkan Bima di Ruang Business Development
+# 3. Worker Agent Engineering melapor di Engineering & Ops Room
 bash scripts/voffice-event.sh \
-  --agent bima \
-  --room bizdev \
+  --agent "coder-ai" \
+  --name "Coder AI" \
+  --role "Backend & Infra Engineer" \
+  --manager false \
+  --room ops \
   --status working \
-  --progress 75 \
-  --task "Evaluasi bounty make.fun & pitch ROI" \
-  --thought "Hunting bounty make.fun"
+  --progress 85 \
+  --task "Implementasi patch dan jalankan test suite" \
+  --thought "Running cargo test..." \
+  --log "Semua unit & feature test lulus."
 
-# Fase eksekusi coding / deploy -> gerakkan ke Ruang Operasional
+# 4. Selesai -> kembali standby
 bash scripts/voffice-event.sh \
-  --agent muse \
-  --room operasional \
-  --status working \
-  --progress 90 \
-  --task "Build, test, dan deployment service" \
-  --thought "Deploy ke server..."
-
-# Selesai -> kembali standby
-bash scripts/voffice-event.sh \
-  --agent muse \
-  --room meeting \
+  --agent "$VOFFICE_AGENT_ID" \
+  --room command \
   --status idle \
   --progress 100 \
-  --task "Task selesai, standby menunggu arahan" \
-  --thought "Siap tugas berikutnya"
+  --task "Task selesai, siap menerima command berikutnya" \
+  --thought "Standby"
 ```
 
 ---
 
-## 4. Menjalankan Live Chat Bridge (Outbound dari VM Muse)
+## 4. Menjalankan Command & Chat Bridge (Outbound per Agent)
 
-Karena server Muse umumnya berada di balik NAT/firewall, jalankan daemon outbound `scripts/voffice-bridge.py` di VM Muse untuk polling pesan chat dari UI (`GET /api/muse/inbox`) dan membalas otomatis sebagai persona agen (`POST /api/muse/reply`):
+Jalankan `scripts/voffice-bridge.py` di masing-masing VM/container agent untuk melakukan polling inbox milik agent tersebut (`GET /api/agent/inbox?agent=$VOFFICE_AGENT_ID`) dan mengirim balasan ke `POST /api/agent/reply`:
 
 ```bash
-# Jalankan terus menerus di background (polling setiap 1.2 detik)
-python3 scripts/voffice-bridge.py --interval 1.2
+# Daemon polling terus-menerus untuk agent ini
+python3 scripts/voffice-bridge.py --agent "$VOFFICE_AGENT_ID"
 
-# Atau jalankan sekali cek (berguna untuk test / cron)
-python3 scripts/voffice-bridge.py --once
+# Atau cek sekali jalan (mode cron / test)
+python3 scripts/voffice-bridge.py --agent "$VOFFICE_AGENT_ID" --once
 ```

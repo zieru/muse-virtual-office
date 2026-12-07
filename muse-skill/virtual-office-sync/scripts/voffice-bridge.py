@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Outbound Live Chat Bridge for Agent Muse -> Muse Virtual Office (Laravel Rust).
+Outbound Command & Chat Bridge for AI Agents -> Virtual Office v0.2.0 (Laravel Rust).
 Zero third-party dependencies (Python 3 stdlib only).
 
-Polls GET $VOFFICE_URL/api/muse/inbox, generates persona reply via MUSE_LLM_URL
-(e.g. museai-agent OpenAI-compatible gateway) or smart persona fallback, and
-posts back to POST $VOFFICE_URL/api/muse/reply.
+Polls GET $VOFFICE_URL/api/agent/inbox?agent=<id>, generates a reply via
+AGENT_LLM_URL (OpenAI-compatible gateway) or generic status fallback, and posts
+back to POST $VOFFICE_URL/api/agent/reply.
 """
 
 import argparse
@@ -14,6 +14,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -34,20 +35,20 @@ def http_json(url: str, method: str = "GET", headers: dict | None = None, payloa
         return json.loads(raw) if raw else {}
 
 
-def call_muse_llm(item: dict) -> str | None:
-    llm_url = env_str("MUSE_LLM_URL")
+def call_agent_llm(item: dict) -> str | None:
+    llm_url = env_str("AGENT_LLM_URL") or env_str("MUSE_LLM_URL")
     if not llm_url:
         return None
 
-    model = env_str("MUSE_LLM_MODEL", "muse/muse_01")
-    llm_key = env_str("MUSE_LLM_API_KEY")
+    model = env_str("AGENT_LLM_MODEL") or env_str("MUSE_LLM_MODEL", "gpt-4o-mini")
+    llm_key = env_str("AGENT_LLM_API_KEY") or env_str("MUSE_LLM_API_KEY")
     logs = item.get("recent_logs") or []
     logs_text = "\n".join(f"- {l.get('message', '')}" for l in logs[:5]) or "- Belum ada log baru."
 
     system_prompt = (
         f"{item.get('system_prompt', '')}\n\n"
         f"Log aktivitas terbaru:\n{logs_text}\n\n"
-        "Jawablah singkat, strategis, natural dalam bahasa Indonesia (maksimal 3-4 kalimat)."
+        "Jawablah singkat, jelas, dan natural dalam bahasa Indonesia (maksimal 3-4 kalimat)."
     )
 
     headers = {}
@@ -74,9 +75,11 @@ def call_muse_llm(item: dict) -> str | None:
     return None
 
 
-def persona_fallback(item: dict) -> str:
-    agent = item.get("agent", "muse")
-    room = item.get("current_room", "meeting")
+def agent_fallback(item: dict) -> str:
+    agent_name = item.get("agent_name") or item.get("agent", "agent")
+    role = item.get("role") or "AI Agent"
+    is_manager = bool(item.get("is_manager", False))
+    room = item.get("current_room", "command")
     task = item.get("current_task", "")
     progress = item.get("progress", 0)
     status = item.get("status", "working")
@@ -84,34 +87,29 @@ def persona_fallback(item: dict) -> str:
     logs = item.get("recent_logs") or []
     last_log = logs[0].get("message", "") if logs else ""
 
-    if agent == "bima":
-        return (
-            f"[Muse VM • Bima] Siap Bos! Dari ruang {room}, progres '{task}' saat ini di {progress}% ({status}). "
-            f"Menindaklanjuti pesan Anda (\"{user_msg[:70]}\"), saya prioritaskan eksekusi bounty make.fun dengan potensi ROI tertinggi. "
-            + (f"Log terakhir: {last_log}" if last_log else "")
-        ).strip()
-    if agent == "rina":
-        return (
-            f"[Muse VM • Rina] Update dari ruang {room} ({progress}%): riset '{task}' berjalan aktif. "
-            f"Topik \"{user_msg[:70]}\" langsung saya masukkan ke analisis tren & benchmark untuk tim."
-        )
-    return (
-        f"[Muse VM • Manager Muse] Arahan \"{user_msg[:70]}\" diterima di ruang {room}. "
-        f"Status koordinasi ({progress}%, {status}): '{task}' terus berjalan sesuai rencana."
+    prefix = f"[{agent_name} • Manager]" if is_manager else f"[{agent_name} • {role}]"
+    base = (
+        f"{prefix} Command \"{user_msg[:80]}\" diterima di ruang {room}. "
+        f"Status saat ini: {status} ({progress}%), fokus tugas: '{task}'."
     )
+    if last_log:
+        base += f" Aktivitas terakhir: {last_log}"
+    return base
 
 
-def process_once(voffice_url: str, api_key: str) -> int:
+def process_once(voffice_url: str, api_key: str, agent_id: str = "") -> int:
     auth_headers = {"Authorization": f"Bearer {api_key}"}
-    inbox_url = f"{voffice_url.rstrip('/')}/api/muse/inbox"
-    reply_url = f"{voffice_url.rstrip('/')}/api/muse/reply"
+    base = voffice_url.rstrip("/")
+    query = f"?agent={urllib.parse.quote(agent_id)}" if agent_id else ""
+    inbox_url = f"{base}/api/agent/inbox{query}"
+    reply_url = f"{base}/api/agent/reply"
 
     data = http_json(inbox_url, method="GET", headers=auth_headers, timeout=5.0)
     pending = data.get("pending") or []
     handled = 0
 
     for item in pending:
-        reply_text = call_muse_llm(item) or persona_fallback(item)
+        reply_text = call_agent_llm(item) or agent_fallback(item)
         http_json(
             reply_url,
             method="POST",
@@ -130,7 +128,8 @@ def process_once(voffice_url: str, api_key: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Muse Virtual Office Outbound Chat Bridge")
+    parser = argparse.ArgumentParser(description="Virtual Office Outbound Command & Chat Bridge")
+    parser.add_argument("--agent", default=env_str("VOFFICE_AGENT_ID"), help="Filter inbox for this agent slug")
     parser.add_argument("--once", action="store_true", help="Poll once and exit")
     parser.add_argument("--interval", type=float, default=1.2, help="Polling interval in seconds")
     args = parser.parse_args()
@@ -139,13 +138,14 @@ def main() -> int:
     api_key = env_str("VOFFICE_API_KEY", "voffice-secret-change-me")
 
     if args.once:
-        process_once(voffice_url, api_key)
+        process_once(voffice_url, api_key, args.agent)
         return 0
 
-    print(f"[bridge] Listening inbox at {voffice_url} (interval={args.interval}s)")
+    target = args.agent or "all agents"
+    print(f"[bridge] Listening inbox at {voffice_url} for {target} (interval={args.interval}s)")
     while True:
         try:
-            process_once(voffice_url, api_key)
+            process_once(voffice_url, api_key, args.agent)
         except urllib.error.HTTPError as exc:
             print(f"[bridge] HTTP error {exc.code}: {exc.reason}", file=sys.stderr)
         except Exception as exc:

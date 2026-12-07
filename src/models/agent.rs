@@ -13,6 +13,10 @@ pub struct Agent {
     pub current_task: String,
     pub progress: i64,
     pub thought_bubble: String,
+    #[default]
+    pub is_manager: bool,
+    #[default]
+    pub avatar_color: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

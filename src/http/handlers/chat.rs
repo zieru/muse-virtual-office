@@ -8,12 +8,12 @@ use serde_json::json;
 
 use crate::config::services::VirtualOffice;
 use crate::models::{ActivityLog, Agent, ChatMessage};
-use crate::services::{OfficeHub, persona, seeder};
+use crate::services::{OfficeHub, persona};
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct SendChatInput {
-    #[validate(required, max_length(2000))]
+    #[validate(required, max_length(4000))]
     pub message: String,
     #[validate(max_length(80))]
     pub sender_name: Option<String>,
@@ -25,8 +25,6 @@ pub async fn send_message(
     voffice: Section<VirtualOffice>,
     Valid(input): Valid<SendChatInput>,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    seeder::ensure_seeded().await?;
-
     let agent = Agent::first_where(Agent::slug.eq(slug.as_str()))
         .await?
         .or_abort(404)?;
@@ -34,9 +32,9 @@ pub async fn send_message(
     let sender_name = input
         .sender_name
         .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| "Anda".to_owned());
+        .unwrap_or_else(|| "Commander".to_owned());
 
-    let mut user_msg = create!(ChatMessage {
+    let user_msg = create!(ChatMessage {
         agent_slug: agent.slug.clone(),
         sender: "user",
         sender_name,
@@ -46,10 +44,22 @@ pub async fn send_message(
     })
     .await?;
 
-    hub.emit("chat_message", json!({ "message": &user_msg }));
+    let log = create!(ActivityLog {
+        agent_slug: agent.slug.clone(),
+        event_type: "command_sent",
+        from_room: None::<String>,
+        to_room: Some(agent.current_room.clone()),
+        status: agent.status.clone(),
+        progress: agent.progress,
+        message: format!("Command ke {}: \"{}\"", agent.name, truncate(&input.message, 80)),
+    })
+    .await?;
 
-    // When the Muse VM outbound bridge is active, briefly wait for a live Muse VM reply first...
-    if hub.is_muse_bridge_online() && voffice.chat_handoff_ms > 0 {
+    hub.emit("chat_message", json!({ "message": &user_msg }));
+    hub.emit("log_added", json!({ "log": &log }));
+
+    // If this specific agent's outbound bridge is online, wait briefly for its live reply.
+    if hub.is_agent_online(&agent.slug) && voffice.chat_handoff_ms > 0 {
         let notify = hub.register_waiter(user_msg.id);
         let _ = tokio::time::timeout(
             Duration::from_millis(voffice.chat_handoff_ms),
@@ -69,58 +79,55 @@ pub async fn send_message(
 
             return Ok(Json(json!({
                 "ok": true,
-                "source": "muse_vm",
+                "source": "agent_live",
                 "user_message": refreshed,
                 "agent_reply": reply,
             })));
         }
     }
 
-    let (reply_text, source) = match try_gateway_reply(&voffice, &agent, &input.message).await {
-        Some(text) => (text, "muse_gateway"),
-        None => {
-            let all_agents = Agent::query().order_by(Agent::id.asc()).get().await?;
-            let recent_logs = ActivityLog::query()
-                .filter(ActivityLog::agent_slug.eq(agent.slug.as_str()))
-                .order_by(ActivityLog::id.desc())
-                .limit(5)
-                .get()
-                .await?;
-            (
-                persona::build_reply(&agent, &input.message, &all_agents, &recent_logs),
-                "persona_fallback",
-            )
-        }
-    };
+    // Optional OpenAI-compatible gateway fallback (if configured via MUSE_GATEWAY_URL)
+    let all_agents = Agent::query().order_by(Agent::id.asc()).get().await?;
+    if let Some(gateway_reply) = try_gateway_reply(&voffice, &agent, &all_agents, &input.message).await {
+        let mut msg_mut = user_msg;
+        update!(msg_mut { reply_status: "answered" }).await?;
 
-    update!(user_msg {
-        reply_status: "auto",
-    })
-    .await?;
+        let agent_reply = create!(ChatMessage {
+            agent_slug: agent.slug.clone(),
+            sender: "agent",
+            sender_name: agent.name.clone(),
+            message: gateway_reply,
+            reply_status: "answered",
+            in_reply_to: Some(msg_mut.id),
+        })
+        .await?;
 
-    let agent_reply = create!(ChatMessage {
-        agent_slug: agent.slug.clone(),
-        sender: "agent",
-        sender_name: agent.name.clone(),
-        message: reply_text,
-        reply_status: "answered",
-        in_reply_to: Some(user_msg.id),
-    })
-    .await?;
+        hub.emit("chat_message", json!({ "message": &agent_reply }));
+        return Ok(Json(json!({
+            "ok": true,
+            "source": "gateway",
+            "user_message": msg_mut,
+            "agent_reply": agent_reply,
+        })));
+    }
 
-    hub.emit("chat_message", json!({ "message": &agent_reply }));
-
+    // Keep reply_status = "pending" so the real AI agent picks it up on its next /api/agent/inbox poll!
     Ok(Json(json!({
         "ok": true,
-        "source": source,
+        "source": "queued",
         "user_message": user_msg,
-        "agent_reply": agent_reply,
+        "agent_reply": serde_json::Value::Null,
+        "queued_note": format!(
+            "Command #{} masuk antrean inbox untuk {}. Agent akan membalas otomatis saat polling /api/agent/inbox?agent={}.",
+            user_msg.id, agent.name, agent.slug
+        ),
     })))
 }
 
 async fn try_gateway_reply(
     voffice: &VirtualOffice,
     agent: &Agent,
+    all_agents: &[Agent],
     user_message: &str,
 ) -> Option<String> {
     let url = voffice
@@ -134,7 +141,7 @@ async fn try_gateway_reply(
         .json(json!({
             "model": voffice.gateway_model,
             "messages": [
-                { "role": "system", "content": persona::system_prompt_for(agent) },
+                { "role": "system", "content": persona::system_prompt_for(agent, all_agents) },
                 { "role": "user", "content": user_message }
             ]
         }));
@@ -160,4 +167,13 @@ async fn try_gateway_reply(
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(ToOwned::to_owned)
+}
+
+fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_owned()
+    } else {
+        let part: String = s.chars().take(max).collect();
+        format!("{part}…")
+    }
 }

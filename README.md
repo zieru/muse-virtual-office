@@ -1,20 +1,23 @@
-# Muse Virtual Office
+# Virtual Office (`v0.2.0`)
 
-Virtual Office 3D Isometrik (**WebGL Three.js + HTML/CSS Overlay**) dengan backend **Laravel Rust + SQLite** yang dikompilasi menjadi *single static binary* (`x86_64-unknown-linux-musl`) untuk **Alpine Linux**, dilengkapi skill **Agent Muse** (`virtual-office-sync`).
+Dashboard **Virtual Office 2D Interaktif** berbasis **HTML/CSS/SVG + JavaScript Animation** (tanpa WebGL, tanpa CDN eksternal) dengan backend **Laravel Rust + SQLite** yang dikompilasi menjadi *single static binary* (`x86_64-unknown-linux-musl`) untuk **Alpine Linux**.
+
+Dirancang untuk memantau dan memberi perintah (*command*) ke beberapa **AI Agent heterogen** sekaligus (misalnya **1 Manager Agent** + **3 Worker Agent**) secara *real-time*.
 
 ---
 
-## Fitur Utama
+## Fitur Utama `v0.2.0`
 
-- **Diorama WebGL 3D Isometrik (`public/virtual-office.html`):**
-  - 4 ruangan lengkap: **Ruang Riset** (Rina), **Ruang Business Development** (Bima — Bounty Hunter `make.fun`), **Ruang Meeting** (Manager Muse + titik kumpul rapat), dan **Ruang Operasional** (rak server & workstation teknis).
-  - Animasi mengetik, berjalan antar-ruangan melewati pintu, ring seleksi cyan bercahaya, indikator status (`Working` hijau, `Idle` kuning, `Need Approval` merah), serta proyeksi balon status 3D→2D.
-  - **Smart Frame Limiter** (60 FPS saat aktif, ~24 FPS saat diam, pause saat tab disembunyikan) + fallback otomatis Canvas 2.5D jika perangkat tanpa GPU/WebGL.
-- **Backend Laravel Rust + SQLite (`x86_64-unknown-linux-musl`):**
-  - Hemat RAM & CPU, migrasi database tertanam langsung di dalam binary, dan sinkronisasi *real-time* via **SSE** (`/api/stream`).
-  - Dual-mode **Live Chat**: meneruskan pesan ke VM Muse lewat outbound bridge (`/api/muse/inbox` & `/api/muse/reply`), atau otomatis menjawab dengan persona agen yang membaca status/progres/log terbaru dari SQLite (plus dukungan opsional gateway seperti `museai-agent`).
-- **Skill Agent Muse (`muse-skill/virtual-office-sync/`):**
-  - `SKILL.md`, script event non-blocking `voffice-event.sh` (timeout <= 3 detik), dan daemon `voffice-bridge.py` (stdlib Python 3 murni).
+- **Denah Kantor 2D Animasi (`public/virtual-office.html`):**
+  - **Tanpa nama fiktif & tanpa branding statis:** Agen terdaftar secara dinamis lewat API/skill atau tombol **`+ Tambah Agent`** di UI, membawa nama, role, warna avatar, dan badge **`MANAGER`** masing-masing.
+  - **4 Ruangan Fleksibel:** `command` (**Command & Meeting**), `riset` (**Research & Analysis**), `strategy` (**Strategy & Business**), dan `ops` (**Engineering & Ops**) — menerima alias seperti `meeting`, `research`, `bizdev`, dan `operasional`.
+  - **Live Work Feed + Command & Chat Panel:** Lihat langsung apa yang sedang dikerjakan tiap agen (*progress bar*, *thought bubble*, dan log aktivitas *real-time* via SSE `/api/stream`), serta kirim command ke Manager atau worker tertentu.
+  - **Fullscreen & Mobile-First:** Tombol **Fullscreen** (native + fallback iOS/Safari) dan navigasi tab bawah khusus mobile (`Denah`, `Live Feed`, `Command`).
+- **Auto-Update dari GitHub Releases:**
+  - Endpoint `/api/system/version` menampilkan badge pembaruan di header UI jika rilis baru tersedia di GitHub.
+  - CLI bawaan `./muse-virtual-office self-update` dan script cron `deploy/alpine/auto-update.sh` untuk server Alpine Linux.
+- **Skill Multi-Agent (`muse-skill/virtual-office-sync/`):**
+  - `SKILL.md`, `voffice-event.sh` (kirim `VOFFICE_AGENT_ID`, `VOFFICE_AGENT_NAME`, `VOFFICE_AGENT_ROLE`, `VOFFICE_IS_MANAGER`), dan `voffice-bridge.py` (`--agent <id>` untuk polling inbox masing-masing agen).
 
 ---
 
@@ -28,11 +31,10 @@ mkdir -p /opt/virtual-office/storage/app /opt/virtual-office/storage/logs
 cd /opt/virtual-office
 
 # 2. Ekstrak release tarball terbaru
-tar -xzf muse-virtual-office-v0.1.0-x86_64-alpine-musl.tar.gz --strip-components=1
+tar -xzf muse-virtual-office-v0.2.0-x86_64-alpine-musl.tar.gz --strip-components=1
 
 # 3. Siapkan konfigurasi .env
 cp .env.example .env
-# Generate APP_KEY (32 bytes base64) jika belum diisi:
 echo "APP_KEY=base64:$(head -c 32 /dev/urandom | base64)" >> .env
 ```
 
@@ -40,8 +42,9 @@ Edit `.env` di `/opt/virtual-office/.env`:
 ```ini
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://office.domain-anda.com
+APP_URL=https://voffice.domain-anda.com
 VOFFICE_API_KEY="ganti-dengan-token-rahasia-anda"
+VOFFICE_GITHUB_REPO="zieru/muse-virtual-office"
 ```
 
 Lalu jalankan migrasi database & pasang service **OpenRC**:
@@ -57,31 +60,44 @@ rc-update add virtual-office default
 rc-service virtual-office start
 ```
 
-Atur reverse proxy HTTPS menggunakan `deploy/alpine/Caddyfile.example` atau `deploy/alpine/nginx.conf.example`.
+### Auto-Update di Alpine Linux
+
+```sh
+# Update manual langsung dari binary:
+./muse-virtual-office self-update --yes
+
+# Atau pasang di cron (misal tiap 1 jam) dengan deploy/alpine/auto-update.sh:
+cp deploy/alpine/auto-update.sh /usr/local/bin/voffice-auto-update
+chmod +x /usr/local/bin/voffice-auto-update
+```
 
 ---
 
-## Memasang Skill di Agent Muse
+## Memasang Skill di Masing-Masing AI Agent
 
-Salin folder `muse-skill/virtual-office-sync/` ke direktori skill Agent Muse Anda, lalu set environment:
+Salin folder `muse-skill/virtual-office-sync/` ke setiap runtime/server AI agent Anda, lalu set environment sesuai identitas agent tersebut:
 
 ```bash
-export VOFFICE_URL="https://office.domain-anda.com"
+export VOFFICE_URL="https://voffice.domain-anda.com"
 export VOFFICE_API_KEY="ganti-dengan-token-rahasia-anda"
+export VOFFICE_AGENT_ID="architect-ai"
+export VOFFICE_AGENT_NAME="Architect AI"
+export VOFFICE_AGENT_ROLE="Engineering Manager"
+export VOFFICE_IS_MANAGER="true"
 ```
 
-Test kirim pergerakan dari server Muse:
+Test kirim registrasi & pergerakan dari agent:
 ```bash
 bash muse-skill/virtual-office-sync/scripts/voffice-event.sh \
-  --agent bima --room bizdev --status working --progress 80 \
-  --task "Shortlist bounty make.fun" --thought "Hunting bounty make.fun"
+  --room command --status working --progress 35 \
+  --task "Koordinasi arsitektur v0.2.0" \
+  --thought "Membagi task ke worker..." \
+  --log "Manager aktif di Command Room."
 ```
 
-Opsional — jalankan outbound chat bridge di VM Muse agar chat dari UI langsung dijawab oleh gateway/LLM Muse:
+Jalankan outbound command/chat bridge per agent:
 ```bash
-export MUSE_LLM_URL="http://127.0.0.1:8765/api/v1/chat/completions"
-export MUSE_LLM_MODEL="muse/muse_01"
-python3 muse-skill/virtual-office-sync/scripts/voffice-bridge.py --interval 1.2
+python3 muse-skill/virtual-office-sync/scripts/voffice-bridge.py --agent "$VOFFICE_AGENT_ID" --interval 1.2
 ```
 
 ---
@@ -90,5 +106,5 @@ python3 muse-skill/virtual-office-sync/scripts/voffice-bridge.py --interval 1.2
 
 ```bash
 cargo test
-bash deploy/alpine/build-musl.sh
+bash deploy/alpine/build-musl.sh v0.2.0
 ```

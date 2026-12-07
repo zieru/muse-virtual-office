@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,12 +13,20 @@ pub struct OfficeEvent {
     pub data: Value,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ReleaseInfo {
+    pub latest_version: String,
+    pub release_url: String,
+    pub checked_at_ms: i64,
+}
+
 pub struct OfficeHub {
     tx: broadcast::Sender<OfficeEvent>,
     meeting_active: AtomicBool,
     meeting_summary: RwLock<Option<String>>,
-    last_muse_heartbeat_ms: AtomicI64,
+    agent_heartbeats_ms: Mutex<HashMap<String, i64>>,
     reply_waiters: Mutex<HashMap<i64, Arc<Notify>>>,
+    release_cache: RwLock<Option<ReleaseInfo>>,
 }
 
 impl Default for OfficeHub {
@@ -34,8 +42,9 @@ impl OfficeHub {
             tx,
             meeting_active: AtomicBool::new(false),
             meeting_summary: RwLock::new(None),
-            last_muse_heartbeat_ms: AtomicI64::new(0),
+            agent_heartbeats_ms: Mutex::new(HashMap::new()),
             reply_waiters: Mutex::new(HashMap::new()),
+            release_cache: RwLock::new(None),
         }
     }
 
@@ -63,14 +72,31 @@ impl OfficeHub {
         *self.meeting_summary.write().await = summary;
     }
 
-    pub fn touch_muse_heartbeat(&self) {
-        self.last_muse_heartbeat_ms
-            .store(now_epoch_ms(), Ordering::Relaxed);
+    pub fn touch_agent_heartbeat(&self, slug: &str) {
+        if let Ok(mut map) = self.agent_heartbeats_ms.lock() {
+            map.insert(slug.to_owned(), now_epoch_ms());
+        }
     }
 
-    pub fn is_muse_bridge_online(&self) -> bool {
-        let last = self.last_muse_heartbeat_ms.load(Ordering::Relaxed);
-        last > 0 && (now_epoch_ms() - last) <= 30_000
+    pub fn is_agent_online(&self, slug: &str) -> bool {
+        let now = now_epoch_ms();
+        self.agent_heartbeats_ms
+            .lock()
+            .ok()
+            .and_then(|map| map.get(slug).copied())
+            .is_some_and(|last| (now - last) <= 35_000)
+    }
+
+    pub fn online_agents(&self) -> Vec<String> {
+        let now = now_epoch_ms();
+        self.agent_heartbeats_ms
+            .lock()
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(slug, last)| ((now - *last) <= 35_000).then(|| slug.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn register_waiter(&self, message_id: i64) -> Arc<Notify> {
@@ -93,6 +119,27 @@ impl OfficeHub {
         if let Ok(mut waiters) = self.reply_waiters.lock() {
             waiters.remove(&message_id);
         }
+    }
+
+    pub async fn cached_release(&self) -> Option<ReleaseInfo> {
+        let guard = self.release_cache.read().await;
+        guard.as_ref().and_then(|info| {
+            if now_epoch_ms() - info.checked_at_ms <= 300_000 {
+                Some(info.clone())
+            } else {
+                None
+            }
+        })
+    }
+
+    pub async fn set_cached_release(&self, latest_version: String, release_url: String) -> ReleaseInfo {
+        let info = ReleaseInfo {
+            latest_version,
+            release_url,
+            checked_at_ms: now_epoch_ms(),
+        };
+        *self.release_cache.write().await = Some(info.clone());
+        info
     }
 }
 
