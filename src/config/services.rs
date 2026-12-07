@@ -22,4 +22,7 @@ pub struct VirtualOffice {
 
     #[env("VOFFICE_GITHUB_REPO", default = "zieru/muse-virtual-office")]
     pub github_repo: String,
+
+    #[env("VOFFICE_USE_EXTERNAL_HTML", default = false)]
+    pub use_external_html: bool,
 }

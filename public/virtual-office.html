@@ -2,26 +2,26 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#070b14" />
-  <title>AI Virtual Office — Multi-Agent Command Center</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Virtual Office — 2.5D Multi-Agent Command Center</title>
   <style>
     :root {
       --bg-deep: #070b14;
-      --bg-panel: rgba(13, 19, 34, 0.92);
-      --bg-card: rgba(30, 41, 59, 0.58);
-      --border: rgba(148, 163, 184, 0.18);
-      --border-bright: rgba(56, 189, 248, 0.55);
-      --text-main: #f1f5f9;
+      --bg-panel: #0d1424;
+      --bg-card: #121c30;
+      --bg-card-2: #17233b;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --text: #f1f5f9;
       --text-muted: #94a3b8;
-      --accent: #6366f1;
       --cyan: #22d3ee;
+      --blue: #38bdf8;
+      --indigo: #6366f1;
       --green: #22c55e;
       --amber: #eab308;
       --red: #ef4444;
       --gold: #f59e0b;
-      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -30,8 +30,8 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: radial-gradient(circle at 20% 15%, #162038 0%, #090e1a 60%, #050811 100%);
-      color: var(--text-main);
+      background: radial-gradient(circle at 30% 20%, #101b33 0%, #070b14 75%);
+      color: var(--text);
       font-family: var(--font);
       font-size: 13px;
       -webkit-tap-highlight-color: transparent;
@@ -43,6 +43,7 @@
       width: 100%;
       height: 100%;
       height: 100dvh;
+      overflow: hidden;
     }
 
     .app-shell.css-fullscreen {
@@ -54,24 +55,24 @@
 
     /* Topbar */
     .topbar {
-      min-height: 56px;
+      min-height: 54px;
       flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 8px 16px;
-      background: rgba(9, 14, 28, 0.95);
+      padding: 8px 14px;
+      background: rgba(9, 14, 28, 0.96);
       border-bottom: 1px solid var(--border);
-      backdrop-filter: blur(12px);
       z-index: 30;
     }
 
     .brand-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       min-width: 0;
+      flex: 1 1 auto;
     }
 
     .brand-logo {
@@ -82,9 +83,9 @@
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 14px;
+      font-size: 13px;
       color: #fff;
-      box-shadow: 0 0 16px rgba(99, 102, 241, 0.4);
+      box-shadow: 0 0 16px rgba(99, 102, 241, 0.35);
       flex-shrink: 0;
     }
 
@@ -93,6 +94,8 @@
       font-weight: 700;
       letter-spacing: 0.05em;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .live-pill {
@@ -107,6 +110,7 @@
       background: rgba(20, 83, 45, 0.38);
       color: #86efac;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .live-pill.offline {
@@ -128,31 +132,48 @@
 
     @keyframes pulse {
       0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.8); }
+      50% { opacity: 0.55; transform: scale(0.84); }
     }
 
     .version-pill {
       font-size: 11px;
-      padding: 4px 9px;
+      font-weight: 600;
+      padding: 3px 9px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: rgba(30, 41, 59, 0.65);
+      background: rgba(30, 41, 59, 0.72);
       color: var(--text-muted);
-      text-decoration: none;
+      cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
-    .version-pill.update {
-      border-color: rgba(245, 158, 11, 0.55);
-      background: rgba(120, 53, 15, 0.45);
-      color: #fde68a;
-      font-weight: 600;
+    .version-pill:hover { border-color: var(--cyan); color: #e2e8f0; }
+
+    .btn-update-ready {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(34, 211, 238, 0.65);
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(99, 102, 241, 0.28));
+      color: #67e8f9;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.28);
+      animation: pulse 2s infinite;
     }
+
+    .btn-update-ready.visible { display: inline-flex; }
 
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-shrink: 0;
     }
 
@@ -160,12 +181,12 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      padding: 7px 12px;
+      gap: 5px;
+      padding: 6px 11px;
       border-radius: 9px;
       border: 1px solid var(--border);
-      background: rgba(30, 41, 59, 0.65);
-      color: var(--text-main);
+      background: rgba(30, 41, 59, 0.76);
+      color: var(--text);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -173,26 +194,31 @@
       white-space: nowrap;
     }
 
-    .btn:hover { border-color: rgba(148, 163, 184, 0.48); background: rgba(30, 41, 59, 0.95); }
-
+    .btn:hover { border-color: var(--blue); background: rgba(51, 65, 85, 0.85); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 7px; }
     .btn-primary {
-      border-color: rgba(129, 140, 248, 0.6);
       background: linear-gradient(135deg, #4f46e5, #6366f1);
-      color: #fff;
-      box-shadow: 0 0 18px rgba(99, 102, 241, 0.35);
+      border-color: rgba(129, 140, 248, 0.55);
+      box-shadow: 0 4px 14px rgba(79, 70, 229, 0.32);
     }
-
     .btn-primary.active {
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
-      border-color: rgba(34, 211, 238, 0.7);
+      background: linear-gradient(135deg, #059669, #10b981);
+      border-color: rgba(52, 211, 153, 0.65);
     }
+    .btn-danger {
+      background: rgba(127, 29, 29, 0.45);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .btn-danger:hover { background: rgba(153, 27, 27, 0.68); }
 
-    /* Main Split */
+    /* Main Workspace */
     .workspace {
       flex: 1;
       min-height: 0;
       display: flex;
-      position: relative;
+      overflow: hidden;
     }
 
     .floor-column {
@@ -201,367 +227,209 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
+      background: radial-gradient(circle at 50% 42%, #131d36 0%, #070b14 88%);
       position: relative;
     }
 
-    /* 2D Animated Office Stage */
     .office-stage {
+      position: relative;
       flex: 1;
       min-height: 0;
-      position: relative;
-      padding: 14px;
       overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
     }
 
-    .floorplan {
-      position: relative;
+    .office-stage.dragging { cursor: grabbing; }
+
+    #iso-canvas {
+      display: block;
       width: 100%;
       height: 100%;
-      max-width: 1120px;
-      max-height: 680px;
-      background: #0d1424;
-      border: 2px solid rgba(71, 85, 105, 0.55);
-      border-radius: 18px;
-      box-shadow: 0 24px 64px rgba(2, 6, 23, 0.75), inset 0 0 40px rgba(15, 23, 42, 0.9);
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: 1fr 1fr;
-      gap: 10px;
-      padding: 12px;
-      overflow: hidden;
     }
 
-    /* Subtle floor grid pattern */
-    .floorplan::before {
+    .bubble-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 12;
+    }
+
+    .iso-bubble {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: rgba(11, 18, 34, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 8px 22px rgba(2, 6, 23, 0.65);
+      color: #f8fafc;
+      font-size: 11px;
+      max-width: 240px;
+      cursor: pointer;
+      transition: border-color 0.16s, box-shadow 0.16s;
+      backdrop-filter: blur(6px);
+    }
+
+    .iso-bubble::after {
       content: "";
       position: absolute;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
-      background-size: 28px 28px;
-      pointer-events: none;
+      left: 50%;
+      bottom: -5px;
+      width: 8px;
+      height: 8px;
+      background: rgba(11, 18, 34, 0.92);
+      border-right: 1px solid rgba(148, 163, 184, 0.28);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.28);
+      transform: translateX(-50%) rotate(45deg);
     }
 
-    .room {
-      position: relative;
-      border-radius: 12px;
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      padding: 10px 12px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-
-    .room[data-room="command"] {
-      background: linear-gradient(145deg, rgba(67, 56, 202, 0.2), rgba(15, 23, 42, 0.86));
-      border-color: rgba(129, 140, 248, 0.3);
-    }
-
-    .room[data-room="riset"] {
-      background: linear-gradient(145deg, rgba(14, 116, 144, 0.2), rgba(15, 23, 42, 0.86));
-      border-color: rgba(56, 189, 248, 0.26);
-    }
-
-    .room[data-room="strategy"] {
-      background: linear-gradient(145deg, rgba(180, 83, 9, 0.2), rgba(15, 23, 42, 0.86));
-      border-color: rgba(245, 158, 11, 0.26);
-    }
-
-    .room[data-room="ops"] {
-      background: linear-gradient(145deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.9));
-      border-color: rgba(34, 197, 94, 0.26);
-    }
-
-    .room-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      z-index: 2;
-    }
-
-    .room-title {
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      color: #e2e8f0;
-      background: rgba(15, 23, 42, 0.72);
-      padding: 4px 9px;
-      border-radius: 7px;
-      border: 1px solid rgba(148, 163, 184, 0.18);
-    }
-
-    .room-count {
-      font-size: 10.5px;
-      color: var(--text-muted);
-    }
-
-    /* Decorative SVG Furniture */
-    .room-decor {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      opacity: 0.55;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .led-blink {
-      animation: ledBlink 1.6s infinite alternate;
-    }
-
-    @keyframes ledBlink {
-      0% { opacity: 0.25; }
-      100% { opacity: 1; }
-    }
-
-    /* Dynamic Agent Layer */
-    .agents-layer {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 10;
-    }
-
-    .agent-node {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      transition: left 1.15s cubic-bezier(0.22, 1, 0.36, 1), top 1.15s cubic-bezier(0.22, 1, 0.36, 1);
-      pointer-events: auto;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      user-select: none;
-      width: 150px;
-    }
-
-    .agent-bubble {
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      border-radius: 10px;
-      padding: 5px 9px;
-      margin-bottom: 6px;
-      max-width: 165px;
-      box-shadow: 0 8px 20px rgba(2, 6, 23, 0.65);
-      text-align: center;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    .agent-node.selected .agent-bubble {
+    .iso-bubble.selected {
       border-color: var(--cyan);
-      box-shadow: 0 0 16px rgba(34, 211, 238, 0.32);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
     }
 
-    .agent-bubble-name {
-      font-size: 11px;
-      font-weight: 700;
-      color: #f8fafc;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
+    .iso-bubble-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-working { background: var(--green); box-shadow: 0 0 7px var(--green); }
+    .dot-idle { background: var(--amber); box-shadow: 0 0 7px var(--amber); }
+    .dot-need_approval { background: var(--red); box-shadow: 0 0 8px var(--red); }
+    .dot-offline { background: #64748b; }
+
+    .iso-bubble-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .mgr-crown {
-      font-size: 10px;
-      padding: 1px 5px;
-      border-radius: 5px;
+    .iso-bubble-name { font-weight: 700; color: #fff; }
+
+    .mgr-pill {
+      display: inline-block;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 4px;
       background: rgba(245, 158, 11, 0.22);
       border: 1px solid rgba(245, 158, 11, 0.55);
       color: #fcd34d;
-      font-weight: 700;
+      flex-shrink: 0;
     }
 
-    .agent-bubble-thought {
-      font-size: 10px;
-      color: #cbd5e1;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 145px;
-      margin-top: 1px;
-    }
-
-    /* Animated 2D Character Sprite */
-    .sprite-wrap {
-      position: relative;
-      width: 48px;
-      height: 52px;
-      display: grid;
-      place-items: center;
-    }
-
-    .select-ring {
+    /* Stage HUD overlays */
+    .stage-hud-top {
       position: absolute;
-      bottom: -2px;
-      width: 44px;
-      height: 15px;
-      border-radius: 50%;
-      border: 2px solid var(--cyan);
-      box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
-      opacity: 0;
-      transform: scale(0.85);
-      transition: all 0.2s ease;
-    }
-
-    .agent-node.selected .select-ring {
-      opacity: 1;
-      transform: scale(1);
-    }
-
-    .sprite-body {
-      width: 36px;
-      height: 44px;
-      position: relative;
+      top: 10px;
+      left: 12px;
+      right: 12px;
       display: flex;
-      flex-direction: column;
+      justify-content: space-between;
       align-items: center;
+      pointer-events: none;
+      z-index: 16;
+      gap: 8px;
     }
 
-    .agent-node.working .sprite-body {
-      animation: typingBob 0.55s infinite alternate ease-in-out;
+    .hud-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: auto;
     }
 
-    .agent-node.walking .sprite-body {
-      animation: walkStep 0.28s infinite alternate ease-in-out;
-    }
-
-    @keyframes typingBob {
-      0% { transform: translateY(0px); }
-      100% { transform: translateY(-2.5px); }
-    }
-
-    @keyframes walkStep {
-      0% { transform: translateY(0px) rotate(-3deg); }
-      100% { transform: translateY(-4px) rotate(3deg); }
-    }
-
-    .sprite-head {
-      width: 22px;
-      height: 20px;
-      border-radius: 7px;
-      background: #f3d2c1;
-      border: 2px solid rgba(15, 23, 42, 0.85);
-      position: relative;
-      z-index: 2;
-    }
-
-    .sprite-head::before, .sprite-head::after {
-      content: "";
-      position: absolute;
-      top: 7px;
-      width: 3px;
-      height: 3px;
-      border-radius: 50%;
-      background: #0f172a;
-    }
-    .sprite-head::before { left: 4px; }
-    .sprite-head::after { right: 4px; }
-
-    .sprite-torso {
-      width: 26px;
-      height: 18px;
-      border-radius: 7px 7px 4px 4px;
-      margin-top: -2px;
-      border: 2px solid rgba(15, 23, 42, 0.85);
-      display: grid;
-      place-items: center;
-      font-size: 9px;
-      font-weight: 800;
-      color: #fff;
-    }
-
-    .sprite-status-orb {
-      position: absolute;
-      top: -5px;
-      right: 2px;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      border: 2px solid #0f172a;
-      z-index: 4;
-    }
-
-    .status-working { background: var(--green); box-shadow: 0 0 8px var(--green); }
-    .status-idle { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-    .status-need_approval { background: var(--red); box-shadow: 0 0 10px var(--red); animation: pulse 1s infinite; }
-    .status-offline { background: #64748b; }
-
-    .agent-mini-bar {
-      width: 44px;
-      height: 4px;
+    .hud-chip {
+      font-size: 11px;
+      padding: 4px 9px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.9);
-      margin-top: 2px;
-      overflow: hidden;
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(11, 18, 34, 0.82);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      backdrop-filter: blur(6px);
     }
 
-    .agent-mini-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #6366f1, #22d3ee);
-      transition: width 0.35s ease;
+    .zoom-controls {
+      display: flex;
+      gap: 4px;
+      pointer-events: auto;
     }
 
-    /* Empty Office Onboarding Overlay */
-    .empty-overlay {
+    .stage-hud-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(11, 18, 34, 0.78);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      pointer-events: none;
+      z-index: 16;
+    }
+
+    .empty-stage-overlay {
       position: absolute;
       inset: 0;
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
-      z-index: 20;
-      background: rgba(7, 11, 20, 0.58);
-      backdrop-filter: blur(4px);
+      pointer-events: none;
+      z-index: 18;
+      padding: 16px;
     }
 
-    .empty-overlay.visible { display: flex; }
+    .empty-stage-overlay.visible { display: flex; }
 
-    .empty-card {
-      max-width: 520px;
-      width: 100%;
-      background: rgba(15, 23, 42, 0.96);
-      border: 1px solid var(--border-bright);
+    .empty-stage-card {
+      pointer-events: auto;
+      max-width: 440px;
+      background: rgba(11, 18, 34, 0.9);
+      border: 1px solid var(--border-strong);
       border-radius: 16px;
-      padding: 20px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      padding: 18px 20px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(10px);
     }
 
-    .empty-card h2 { font-size: 16px; margin-bottom: 8px; }
-    .empty-card p { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; margin-bottom: 12px; }
-    .code-snip {
-      background: #020617;
+    .empty-stage-card h3 { font-size: 15px; margin-bottom: 6px; }
+    .empty-stage-card p { font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 12px; }
+    .empty-stage-card code {
+      display: block;
+      text-align: left;
+      font-size: 10.5px;
+      background: rgba(2, 6, 23, 0.85);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
+      border-radius: 8px;
+      padding: 8px 10px;
       color: #7dd3fc;
-      overflow-x: auto;
-      white-space: pre;
       margin-bottom: 12px;
+      overflow-x: auto;
     }
 
-    /* Live Work Feed Strip below floorplan */
+    /* Live Work Feed Strip */
     .work-feed-bar {
-      height: 126px;
       flex-shrink: 0;
       border-top: 1px solid var(--border);
-      background: rgba(9, 14, 28, 0.9);
+      background: rgba(9, 14, 28, 0.96);
+      padding: 8px 12px;
       display: flex;
       flex-direction: column;
-      padding: 8px 14px;
-      gap: 6px;
+      gap: 7px;
+      z-index: 18;
     }
+
+    .work-feed-bar.collapsed .work-cards { display: none; }
 
     .work-feed-head {
       display: flex;
@@ -569,128 +437,182 @@
       justify-content: space-between;
       font-size: 11px;
       font-weight: 700;
-      color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
     }
 
     .work-cards {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       overflow-x: auto;
-      flex: 1;
-      align-items: stretch;
       padding-bottom: 2px;
     }
 
     .work-card {
-      min-width: 225px;
-      max-width: 260px;
+      flex: 1 0 225px;
+      max-width: 290px;
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 8px 10px;
       cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      transition: border-color 0.15s;
+      transition: border-color 0.16s, background 0.16s;
     }
 
-    .work-card.selected { border-color: var(--cyan); }
+    .work-card.active {
+      border-color: var(--cyan);
+      background: rgba(14, 116, 144, 0.14);
+    }
 
     .work-card-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      font-size: 12px;
+      margin-bottom: 3px;
+    }
+
+    .work-card-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-weight: 700;
+      font-size: 12px;
+      min-width: 0;
+    }
+
+    .work-card-name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .work-card-jobs {
+      font-size: 10px;
+      color: #93c5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
     }
 
     .work-card-task {
       font-size: 11px;
-      color: #cbd5e1;
+      color: var(--text-muted);
+      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
-      margin: 4px 0;
+      margin-bottom: 5px;
     }
 
-    .work-card-foot {
+    .mini-track { height: 4px; border-radius: 999px; background: rgba(15, 23, 42, 0.9); overflow: hidden; }
+    .mini-fill { height: 100%; background: linear-gradient(90deg, #6366f1, #22d3ee); transition: width 0.35s ease; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 390px;
+      max-width: 100%;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .legend-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 10px;
+      gap: 8px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
       color: var(--text-muted);
     }
 
-    /* Meeting Summary Banner */
-    .meeting-banner {
-      position: absolute;
-      left: 16px;
-      bottom: 138px;
-      width: min(460px, calc(100% - 32px));
-      background: rgba(15, 23, 42, 0.96);
-      border: 1px solid rgba(99, 102, 241, 0.6);
-      border-radius: 14px;
-      padding: 12px 14px;
-      box-shadow: 0 18px 42px rgba(2, 6, 23, 0.8);
-      z-index: 25;
-      display: none;
+    .legend-items { display: flex; align-items: center; gap: 11px; }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+
+    .agent-switcher {
+      display: flex;
+      gap: 6px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      flex-shrink: 0;
     }
 
-    .meeting-banner.visible { display: block; }
-    .meeting-banner-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .meeting-banner-title { font-size: 12.5px; font-weight: 700; color: #a5b4fc; }
-    .meeting-banner-body { font-size: 11.5px; line-height: 1.5; color: #e2e8f0; white-space: pre-line; max-height: 150px; overflow-y: auto; }
+    .agent-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
 
-    /* Right Sidebar */
-    .sidebar {
-      width: 390px;
-      flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      background: var(--bg-panel);
-      border-left: 1px solid var(--border);
-      backdrop-filter: blur(16px);
-      min-height: 0;
-      z-index: 25;
+    .agent-chip.active {
+      border-color: var(--cyan);
+      color: #f8fafc;
+      background: rgba(14, 116, 144, 0.24);
     }
 
     .agent-inspector {
-      padding: 13px 15px;
+      padding: 12px 14px;
       border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
     .inspector-top {
       display: flex;
       align-items: center;
-      gap: 11px;
-      margin-bottom: 10px;
+      gap: 10px;
+      margin-bottom: 8px;
     }
 
     .inspector-avatar {
-      width: 42px;
-      height: 42px;
-      border-radius: 11px;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 15px;
       color: #fff;
       flex-shrink: 0;
     }
 
     .inspector-meta { flex: 1; min-width: 0; }
     .inspector-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .inspector-name { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .inspector-role { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .inspector-name { font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .inspector-role { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .jobdesc-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      margin-bottom: 9px;
+    }
+
+    .jobdesc-chip {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(129, 140, 248, 0.34);
+      color: #c7d2fe;
+    }
 
     .pill {
       font-size: 10px;
       font-weight: 600;
-      padding: 3px 8px;
+      padding: 2px 7px;
       border-radius: 6px;
       background: rgba(56, 189, 248, 0.14);
       border: 1px solid rgba(56, 189, 248, 0.3);
@@ -725,7 +647,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 9px;
       flex-wrap: wrap;
     }
 
@@ -744,11 +666,11 @@
     .task-box {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 11px;
+      border-radius: 9px;
+      padding: 8px 10px;
     }
 
-    .task-top { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; margin-bottom: 6px; }
+    .task-top { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; margin-bottom: 5px; }
     .task-title { color: #e2e8f0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .task-pct { color: var(--cyan); font-weight: 700; flex-shrink: 0; }
     .progress-track { height: 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.9); overflow: hidden; }
@@ -756,121 +678,212 @@
 
     /* Logs */
     .logs-section {
-      padding: 10px 15px;
+      padding: 9px 14px;
       border-bottom: 1px solid var(--border);
-      max-height: 150px;
-      display: flex;
-      flex-direction: column;
+      max-height: 120px;
+      overflow-y: auto;
       flex-shrink: 0;
     }
 
     .section-title {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
+      letter-spacing: 0.07em;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
       color: var(--text-muted);
-      margin-bottom: 7px;
+      margin-bottom: 6px;
       display: flex;
       justify-content: space-between;
     }
 
-    .logs-list { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
-    .log-item { display: flex; gap: 7px; font-size: 11.5px; line-height: 1.38; color: #cbd5e1; }
-    .log-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); margin-top: 5px; flex-shrink: 0; }
-    .log-time { font-size: 10px; color: var(--text-muted); display: block; }
+    .log-list { display: flex; flex-direction: column; gap: 5px; }
+    .log-item { font-size: 11px; color: #cbd5e1; line-height: 1.35; display: flex; gap: 6px; }
+    .log-bullet { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); margin-top: 5px; flex-shrink: 0; }
+    .log-time { font-size: 10px; color: var(--text-muted); }
 
-    /* Command & Live Chat */
+    /* Chat / Command */
     .chat-section {
       flex: 1;
-      min-height: 0;
+      min-height: 140px;
       display: flex;
       flex-direction: column;
-      padding: 10px 15px 12px;
+      padding: 9px 14px 12px;
+      overflow: hidden;
     }
 
     .chat-messages {
       flex: 1;
-      min-height: 0;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
+      padding-right: 4px;
       margin-bottom: 8px;
     }
 
-    .msg-row { display: flex; flex-direction: column; max-width: 90%; }
-    .msg-row.user { align-self: flex-end; align-items: flex-end; }
-    .msg-row.agent { align-self: flex-start; align-items: flex-start; }
-    .msg-meta { font-size: 10px; color: var(--text-muted); margin-bottom: 2px; }
-    .msg-bubble { padding: 8px 11px; border-radius: 11px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
-    .msg-row.user .msg-bubble { background: linear-gradient(135deg, #4f46e5, #6366f1); color: #fff; border-bottom-right-radius: 4px; }
-    .msg-row.agent .msg-bubble { background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border); color: #e2e8f0; border-bottom-left-radius: 4px; }
+    .chat-msg {
+      max-width: 90%;
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.42;
+      word-break: break-word;
+    }
 
-    .chat-form { display: flex; gap: 7px; flex-shrink: 0; }
+    .chat-body { white-space: pre-wrap; }
+
+    .chat-msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #3730a3, #4f46e5);
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+
+    .chat-msg.agent {
+      align-self: flex-start;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+      border-bottom-left-radius: 3px;
+    }
+
+    .chat-msg.system {
+      align-self: stretch;
+      max-width: 100%;
+      background: rgba(14, 116, 144, 0.16);
+      border: 1px dashed rgba(34, 211, 238, 0.4);
+      color: #a5f3fc;
+      font-size: 11px;
+    }
+
+    .chat-meta { font-size: 10px; opacity: 0.72; margin-bottom: 2px; }
+
+    .chat-form { display: flex; gap: 6px; }
     .chat-input {
-      flex: 1; min-width: 0; padding: 9px 11px; border-radius: 9px;
-      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.95);
-      color: var(--text-main); font-family: inherit; font-size: 12.5px; outline: none;
+      flex: 1;
+      min-width: 0;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 11px;
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
     }
     .chat-input:focus { border-color: var(--cyan); }
-    .chat-send {
-      padding: 0 14px; border-radius: 9px; border: none;
-      background: linear-gradient(135deg, #06b6d4, #6366f1);
-      color: #fff; font-weight: 700; font-size: 12px; cursor: pointer;
-    }
 
-    /* Modal Add Agent */
+    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.72);
-      backdrop-filter: blur(6px);
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
       display: none;
       align-items: center;
       justify-content: center;
+      z-index: 100;
       padding: 16px;
-      z-index: 60;
     }
-    .modal-backdrop.visible { display: flex; }
+
+    .modal-backdrop.open { display: flex; }
+
     .modal-card {
       width: 100%;
-      max-width: 400px;
-      background: #0f172a;
-      border: 1px solid var(--border-bright);
+      max-width: 470px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
       border-radius: 14px;
       padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      max-height: 92dvh;
+      overflow-y: auto;
     }
-    .field-group { display: flex; flex-direction: column; gap: 4px; }
-    .field-group label { font-size: 11px; color: var(--text-muted); font-weight: 600; }
-    .field-group input, .field-group select {
-      padding: 8px 10px;
-      border-radius: 8px;
+
+    .modal-card h3 { font-size: 15px; margin-bottom: 12px; }
+
+    .form-field { margin-bottom: 11px; }
+    .form-field label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+    .form-control {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.92);
       border: 1px solid var(--border);
-      background: #020617;
-      color: var(--text-main);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
       font-size: 12.5px;
+      outline: none;
     }
+    .form-control:focus { border-color: var(--cyan); }
+    .form-control:disabled { opacity: 0.65; }
+
+    .job-editor-row { display: flex; gap: 6px; margin-bottom: 7px; }
+    .job-tags-box { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; min-height: 24px; }
+    .job-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.22);
+      border: 1px solid rgba(129, 140, 248, 0.45);
+      color: #e0e7ff;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .job-tag button {
+      border: none;
+      background: none;
+      color: #fca5a5;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .preset-chip {
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px dashed var(--border);
+      background: rgba(30, 41, 59, 0.5);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .preset-chip:hover { border-color: var(--cyan); color: #fff; }
+
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+    .updating-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.88);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+    }
+    .updating-overlay.visible { display: flex; }
 
     /* Mobile Bottom Tab Bar */
     .mobile-tabs {
       display: none;
-      height: 54px;
       flex-shrink: 0;
       background: rgba(9, 14, 28, 0.98);
       border-top: 1px solid var(--border);
-      z-index: 40;
+      height: 52px;
+      z-index: 35;
     }
 
     .mobile-tab-btn {
       flex: 1;
-      background: transparent;
       border: none;
+      background: transparent;
       color: var(--text-muted);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       display: flex;
@@ -887,14 +900,13 @@
 
     @media (max-width: 960px) {
       .topbar { padding: 6px 10px; gap: 6px; min-height: 48px; }
-      .brand-group { gap: 6px; overflow: hidden; }
-      .brand-logo { width: 28px; height: 28px; font-size: 12px; }
-      .brand-title { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+      .brand-logo { width: 28px; height: 28px; font-size: 11px; }
+      .brand-title { font-size: 12px; letter-spacing: 0.02em; }
       .live-pill { padding: 3px 7px; font-size: 10px; }
-      .header-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-      .header-actions .btn { padding: 5px 8px; font-size: 11px; }
       .version-pill { display: none; }
       .btn-label-hide-sm { display: none; }
+      .header-actions { gap: 5px; }
+      .header-actions .btn { padding: 5px 8px; font-size: 11px; }
       .workspace { flex-direction: column; }
       .floor-column { flex: 1; min-height: 0; }
       .work-feed-bar { display: none; }
@@ -921,21 +933,20 @@
         overflow-y: auto;
         overflow-x: hidden;
       }
-      .app-shell[data-mobile-tab="feed"] .work-card { max-width: none; width: 100%; }
+      .app-shell[data-mobile-tab="feed"] .work-card { max-width: none; width: 100%; flex: 0 0 auto; }
       .app-shell[data-mobile-tab="feed"] .sidebar { display: none; }
 
       .app-shell[data-mobile-tab="command"] .floor-column { display: none; }
       .app-shell[data-mobile-tab="command"] .sidebar { display: flex; }
-
-      .floorplan { gap: 6px; padding: 8px; }
-      .agent-node { width: 118px; }
-      .agent-bubble { padding: 4px 6px; max-width: 120px; }
+      .stage-hud-hint { display: none; }
+      .iso-bubble { max-width: 155px; padding: 3px 7px; font-size: 10px; }
     }
 
     @media (max-width: 480px) {
       #conn-text { display: none; }
       .live-pill { padding: 4px; }
-      .brand-title { font-size: 11px; letter-spacing: 0.02em; }
+      .brand-title { font-size: 11px; }
+      .btn-update-ready { padding: 4px 7px; font-size: 10px; }
     }
   </style>
 </head>
@@ -949,7 +960,8 @@
           <span class="pulse-dot"></span>
           <span id="conn-text">Menghubungkan...</span>
         </div>
-        <a id="version-pill" class="version-pill" href="https://github.com/zieru/muse-virtual-office/releases" target="_blank" rel="noopener">v0.2.0</a>
+        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.3.0</button>
+        <button id="btn-update-ready" class="btn-update-ready" type="button" title="Update otomatis dari GitHub Release terbaru">&#x2B06; Update</button>
       </div>
 
       <div class="header-actions">
@@ -961,783 +973,1546 @@
 
     <main class="workspace">
       <section class="floor-column">
-        <div class="office-stage">
-          <div id="floorplan" class="floorplan">
-            <div class="room" data-room="command">
-              <div class="room-head">
-                <span class="room-title">Command &amp; Meeting</span>
-                <span class="room-count" data-room-count="command">0</span>
-              </div>
-              <div class="room-decor">
-                <svg width="160" height="90" viewBox="0 0 160 90" fill="none">
-                  <ellipse cx="80" cy="48" rx="52" ry="24" fill="#1e293b" stroke="#6366f1" stroke-width="2"/>
-                  <rect x="64" y="38" width="32" height="18" rx="4" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
-                </svg>
-              </div>
+        <div id="office-stage" class="office-stage">
+          <canvas id="iso-canvas"></canvas>
+          <div id="bubble-layer" class="bubble-layer"></div>
+
+          <div class="stage-hud-top">
+            <div class="hud-chips">
+              <span class="hud-chip">2.5D Isometric Canvas • Zero WebGL</span>
+              <span class="hud-chip" id="hud-agent-count">0 AI Aktif</span>
             </div>
-
-            <div class="room" data-room="riset">
-              <div class="room-head">
-                <span class="room-title">Research &amp; Analysis</span>
-                <span class="room-count" data-room-count="riset">0</span>
-              </div>
-              <div class="room-decor">
-                <svg width="150" height="90" viewBox="0 0 150 90" fill="none">
-                  <rect x="28" y="24" width="94" height="44" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
-                  <path d="M40 56 L58 40 L76 48 L96 32 L110 38" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"/>
-                </svg>
-              </div>
-            </div>
-
-            <div class="room" data-room="strategy">
-              <div class="room-head">
-                <span class="room-title">Strategy &amp; Business</span>
-                <span class="room-count" data-room-count="strategy">0</span>
-              </div>
-              <div class="room-decor">
-                <svg width="150" height="90" viewBox="0 0 150 90" fill="none">
-                  <rect x="30" y="22" width="90" height="48" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5"/>
-                  <circle cx="75" cy="46" r="14" stroke="#f59e0b" stroke-width="2"/>
-                  <circle cx="75" cy="46" r="6" fill="#ef4444"/>
-                </svg>
-              </div>
-            </div>
-
-            <div class="room" data-room="ops">
-              <div class="room-head">
-                <span class="room-title">Engineering &amp; Ops</span>
-                <span class="room-count" data-room-count="ops">0</span>
-              </div>
-              <div class="room-decor">
-                <svg width="150" height="90" viewBox="0 0 150 90" fill="none">
-                  <rect x="26" y="18" width="28" height="54" rx="4" fill="#020617" stroke="#334155" stroke-width="1.5"/>
-                  <rect x="61" y="18" width="28" height="54" rx="4" fill="#020617" stroke="#334155" stroke-width="1.5"/>
-                  <rect x="96" y="18" width="28" height="54" rx="4" fill="#020617" stroke="#334155" stroke-width="1.5"/>
-                  <circle cx="34" cy="28" r="2.5" fill="#22c55e" class="led-blink"/>
-                  <circle cx="69" cy="36" r="2.5" fill="#22d3ee" class="led-blink"/>
-                  <circle cx="104" cy="28" r="2.5" fill="#22c55e" class="led-blink"/>
-                </svg>
-              </div>
-            </div>
-
-            <div id="agents-layer" class="agents-layer"></div>
-
-            <div id="empty-overlay" class="empty-overlay">
-              <div class="empty-card">
-                <h2>Menunggu AI Agent Terhubung</h2>
-                <p>Belum ada AI agent terdaftar. Kirim event pertama dari salah satu agent Anda agar avatar &amp; log aktivitasnya muncul otomatis (atau klik <strong>+ Tambah Agent</strong> untuk membuat slot Manager/Worker).</p>
-                <div class="code-snip">curl -X POST "<span id="sample-origin">https://voffice.tsel.my.id</span>/api/agent/event" \
-  -H "Authorization: Bearer YOUR_VOFFICE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"agent":"agent-manager","name":"Manager AI","role":"Manager","is_manager":true,"room":"command","status":"working","progress":20,"task":"Koordinasi tim AI"}'</div>
-                <button id="btn-empty-add" class="btn btn-primary" type="button">+ Buat Slot Agent Pertama</button>
-              </div>
+            <div class="zoom-controls">
+              <button id="btn-zoom-in" class="btn btn-sm" type="button" title="Zoom In">+</button>
+              <button id="btn-zoom-out" class="btn btn-sm" type="button" title="Zoom Out">&minus;</button>
+              <button id="btn-reset-cam" class="btn btn-sm" type="button">Reset Kamera</button>
             </div>
           </div>
 
-          <div id="meeting-banner" class="meeting-banner">
-            <div class="meeting-banner-head">
-              <div class="meeting-banner-title">Ringkasan Koordinasi — Command &amp; Meeting</div>
-              <button id="btn-close-meeting" class="btn" type="button" style="padding:3px 8px;font-size:11px;">Tutup</button>
+          <div class="stage-hud-hint">Drag: Geser Denah &bull; Scroll/Pinch: Zoom &bull; Klik Karakter: Inspector, Jobdesc &amp; Command</div>
+
+          <div id="empty-stage-overlay" class="empty-stage-overlay">
+            <div class="empty-stage-card">
+              <h3>Belum Ada AI Agent Terhubung</h3>
+              <p>1 AI = 1 Karakter di denah isometrik. Tambahkan manual lewat tombol <strong>+ Tambah Agent</strong> atau kirim event dari runtime AI Anda:</p>
+              <code>bash scripts/voffice-event.sh --agent architect-ai --name "Architect AI" --manager true --jobdescs "Arsitektur,Orkestrasi Tim,Review" --room command</code>
+              <button id="btn-empty-add" class="btn btn-primary" type="button">+ Daftarkan AI Pertama</button>
             </div>
-            <div id="meeting-banner-body" class="meeting-banner-body"></div>
           </div>
         </div>
 
-        <div class="work-feed-bar">
+        <section id="work-feed-bar" class="work-feed-bar">
           <div class="work-feed-head">
-            <span>Live Work Feed — Aktivitas Semua AI Agent</span>
-            <span id="team-count-label">0 agent aktif</span>
+            <span>Live Work Feed — Aktivitas &amp; Jobdesc Semua AI</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="feed-summary-count">0 AI terdaftar</span>
+              <button id="btn-toggle-feed" class="btn btn-sm btn-label-hide-sm" type="button">Sembunyikan</button>
+            </div>
           </div>
           <div id="work-cards" class="work-cards"></div>
-        </div>
+        </section>
       </section>
 
       <aside class="sidebar">
-        <div id="inspector-empty" style="padding:24px;color:var(--text-muted);text-align:center;">
-          Pilih atau tambahkan AI agent untuk melihat progres, log aktivitas, dan mengirim command.
+        <div class="legend-bar">
+          <div class="legend-items">
+            <span class="legend-item"><span class="iso-bubble-dot dot-working"></span> Working</span>
+            <span class="legend-item"><span class="iso-bubble-dot dot-idle"></span> Idle</span>
+            <span class="legend-item"><span class="iso-bubble-dot dot-need_approval"></span> Need Approval</span>
+          </div>
+          <span id="online-badge" class="pill">0 online</span>
         </div>
 
-        <div id="inspector-body" style="display:none;flex-direction:column;height:100%;min-height:0;">
-          <div class="agent-inspector">
-            <div class="inspector-top">
-              <div id="sb-avatar" class="inspector-avatar" style="background:#6366f1;">A</div>
-              <div class="inspector-meta">
-                <div class="inspector-name-row">
-                  <div id="sb-name" class="inspector-name">-</div>
-                  <span id="sb-room-pill" class="pill">-</span>
+        <div id="agent-switcher" class="agent-switcher"></div>
+
+        <div class="agent-inspector">
+          <div class="inspector-top">
+            <div id="insp-avatar" class="inspector-avatar">AI</div>
+            <div class="inspector-meta">
+              <div class="inspector-name-row">
+                <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+                  <span id="insp-name" class="inspector-name">Pilih AI Agent</span>
+                  <span id="insp-mgr-badge" class="mgr-pill" style="display:none;">MANAGER</span>
                 </div>
-                <div id="sb-role" class="inspector-role">-</div>
+                <span id="insp-room" class="pill">—</span>
               </div>
-            </div>
-
-            <div class="status-grid" id="status-grid">
-              <button class="status-btn" data-status="working" type="button">Working</button>
-              <button class="status-btn" data-status="idle" type="button">Idle</button>
-              <button class="status-btn" data-status="need_approval" type="button">Need Approval</button>
-            </div>
-
-            <div class="control-row">
-              <div class="room-pills" id="room-mover">
-                <button class="room-btn" data-room="command" type="button">Command</button>
-                <button class="room-btn" data-room="riset" type="button">Riset</button>
-                <button class="room-btn" data-room="strategy" type="button">Strategy</button>
-                <button class="room-btn" data-room="ops" type="button">Ops</button>
-              </div>
-              <div style="display:flex;gap:5px;">
-                <button id="btn-toggle-manager" class="room-btn" type="button" title="Jadikan Manager">Set Manager</button>
-                <button id="btn-delete-agent" class="room-btn" type="button" style="color:#fca5a5;">Hapus</button>
-              </div>
-            </div>
-
-            <div class="task-box">
-              <div class="task-top">
-                <span id="sb-task" class="task-title">-</span>
-                <span id="sb-progress-pct" class="task-pct">0%</span>
-              </div>
-              <div class="progress-track">
-                <div id="sb-progress-fill" class="progress-fill" style="width:0%;"></div>
-              </div>
+              <div id="insp-role" class="inspector-role">Belum ada AI aktif</div>
             </div>
           </div>
 
-          <div class="logs-section">
-            <div class="section-title">
-              <span>Log Aktivitas</span>
-              <span id="logs-count">0 log</span>
-            </div>
-            <div id="logs-list" class="logs-list"></div>
+          <div id="insp-jobdescs" class="jobdesc-strip"></div>
+
+          <div class="status-grid">
+            <button class="status-btn" data-status="working" type="button">Working</button>
+            <button class="status-btn" data-status="idle" type="button">Idle</button>
+            <button class="status-btn" data-status="need_approval" type="button">Need Approval</button>
           </div>
 
-          <div class="chat-section">
-            <div class="section-title">
-              <span id="chat-header-title">Command &amp; Chat</span>
-              <span id="chat-online-tag" style="color:var(--cyan);">Inbox Siap</span>
+          <div class="control-row">
+            <div class="room-pills">
+              <button class="room-btn" data-room="riset" type="button">Riset</button>
+              <button class="room-btn" data-room="strategy" type="button">Strategy</button>
+              <button class="room-btn" data-room="command" type="button">Command</button>
+              <button class="room-btn" data-room="ops" type="button">Ops</button>
             </div>
-            <div id="chat-messages" class="chat-messages"></div>
-            <form id="chat-form" class="chat-form">
-              <input id="chat-input" class="chat-input" type="text" placeholder="Kirim command ke agent..." autocomplete="off" />
-              <button id="chat-send" class="chat-send" type="submit">Kirim</button>
-            </form>
+            <div style="display:flex;gap:4px;">
+              <button id="btn-edit-agent" class="btn btn-sm" type="button">Edit Jobdesc</button>
+              <button id="btn-toggle-mgr" class="btn btn-sm" type="button">Set Manager</button>
+              <button id="btn-delete-agent" class="btn btn-sm btn-danger" type="button">Hapus</button>
+            </div>
           </div>
+
+          <div class="task-box">
+            <div class="task-top">
+              <span id="insp-task" class="task-title">—</span>
+              <span id="insp-pct" class="task-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="insp-progress" class="progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="logs-section">
+          <div class="section-title">
+            <span>Log Aktivitas</span>
+            <span id="log-count">0 log</span>
+          </div>
+          <div id="log-list" class="log-list"></div>
+        </div>
+
+        <div class="chat-section">
+          <div class="section-title">
+            <span id="chat-header">Command &amp; Chat</span>
+            <span id="chat-mode-tag" style="color: var(--cyan);">Command Queue</span>
+          </div>
+          <div id="chat-messages" class="chat-messages"></div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" class="chat-input" type="text" placeholder="Kirim command atau tanya progres AI..." autocomplete="off" />
+            <button class="btn btn-primary" type="submit">Kirim</button>
+          </form>
         </div>
       </aside>
     </main>
 
-    <nav class="mobile-tabs">
-      <button class="mobile-tab-btn active" data-tab="floor" type="button">Denah</button>
-      <button class="mobile-tab-btn" data-tab="feed" type="button">Live Feed</button>
-      <button class="mobile-tab-btn" data-tab="command" type="button">Command</button>
+    <nav class="mobile-tabs" aria-label="Navigasi Mobile">
+      <button class="mobile-tab-btn active" data-mobile-target="floor" type="button">
+        <span>&#x1F3E2;</span><span>Denah</span>
+      </button>
+      <button class="mobile-tab-btn" data-mobile-target="feed" type="button">
+        <span>&#x26A1;</span><span>Live Feed</span>
+      </button>
+      <button class="mobile-tab-btn" data-mobile-target="command" type="button">
+        <span>&#x1F4AC;</span><span>Command</span>
+      </button>
     </nav>
   </div>
 
-  <!-- Add Agent Modal -->
-  <div id="add-modal" class="modal-backdrop">
-    <form id="add-agent-form" class="modal-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="font-size:15px;">Tambah Slot AI Agent</h3>
-        <button id="btn-close-modal" class="btn" type="button" style="padding:3px 8px;">Tutup</button>
+  <!-- Create / Edit Agent Modal -->
+  <div id="agent-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="modal-agent-title">Daftarkan AI Agent Baru</h3>
+      <form id="agent-form">
+        <div class="form-field">
+          <label for="f-slug">Agent ID / Slug (unik, huruf kecil/angka/tanda hubung)</label>
+          <input id="f-slug" class="form-control" type="text" required placeholder="mis. architect-ai" pattern="[a-z0-9_-]+" />
+        </div>
+        <div class="form-field">
+          <label for="f-name">Nama Tampilan AI</label>
+          <input id="f-name" class="form-control" type="text" required placeholder="mis. Architect AI" />
+        </div>
+        <div class="form-field">
+          <label>Jobdesc / Tanggung Jawab (bisa lebih dari 1)</label>
+          <div class="job-editor-row">
+            <input id="f-job-input" class="form-control" type="text" placeholder="Ketik jobdesc lalu klik Tambah / Enter..." />
+            <button id="btn-add-job" class="btn btn-primary btn-sm" type="button">+ Tambah</button>
+          </div>
+          <div id="f-job-tags" class="job-tags-box"></div>
+          <div class="preset-row">
+            <button class="preset-chip" data-preset="Koordinasi & Delegasi" type="button">+ Koordinasi</button>
+            <button class="preset-chip" data-preset="Riset & Analisis" type="button">+ Riset</button>
+            <button class="preset-chip" data-preset="Backend & API" type="button">+ Backend</button>
+            <button class="preset-chip" data-preset="UI & Frontend" type="button">+ Frontend</button>
+            <button class="preset-chip" data-preset="Strategi & Produk" type="button">+ Strategi</button>
+            <button class="preset-chip" data-preset="QA, Build & Deploy" type="button">+ QA/Ops</button>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="f-room">Ruangan Default</label>
+          <select id="f-room" class="form-control">
+            <option value="command">Command &amp; Meeting</option>
+            <option value="riset">Research &amp; Analysis</option>
+            <option value="strategy">Strategy &amp; Business</option>
+            <option value="ops" selected>Engineering &amp; Ops</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="f-color">Warna Karakter</label>
+          <input id="f-color" class="form-control" type="color" value="#38bdf8" style="height:36px;padding:3px;" />
+        </div>
+        <label class="check-row">
+          <input id="f-manager" type="checkbox" />
+          <span>Tetapkan sebagai <strong>Manager</strong> (Koordinator utama tim AI)</span>
+        </label>
+        <div class="modal-actions">
+          <button id="btn-cancel-agent" class="btn" type="button">Batal</button>
+          <button id="btn-save-agent" class="btn btn-primary" type="submit">Simpan AI</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm GitHub Self-Update Modal -->
+  <div id="update-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Update Virtual Office dari GitHub Releases</h3>
+      <p id="update-modal-desc" style="font-size:12.5px;color:#cbd5e1;line-height:1.55;margin-bottom:12px;">
+        Mengambil binary static Alpine terbaru dari GitHub Releases dan merestart server secara otomatis.
+      </p>
+      <div id="update-modal-error" style="display:none;font-size:12px;color:#fca5a5;background:rgba(127,29,29,0.4);padding:8px 10px;border-radius:8px;margin-bottom:10px;"></div>
+      <div class="modal-actions">
+        <button id="btn-cancel-update" class="btn" type="button">Batal</button>
+        <button id="btn-confirm-update" class="btn btn-primary" type="button">Unduh &amp; Update Sekarang</button>
       </div>
-      <div class="field-group">
-        <label for="f-slug">Agent ID (unik, huruf kecil/angka/strip)</label>
-        <input id="f-slug" type="text" placeholder="contoh: claude-ops" required />
-      </div>
-      <div class="field-group">
-        <label for="f-name">Nama Tampilan Agent</label>
-        <input id="f-name" type="text" placeholder="contoh: Claude Ops" required />
-      </div>
-      <div class="field-group">
-        <label for="f-role">Jabatan / Peran</label>
-        <input id="f-role" type="text" placeholder="contoh: Backend Engineer" />
-      </div>
-      <div class="field-group">
-        <label for="f-room">Zona Ruangan Awal</label>
-        <select id="f-room">
-          <option value="command">Command &amp; Meeting</option>
-          <option value="riset">Research &amp; Analysis</option>
-          <option value="strategy">Strategy &amp; Business</option>
-          <option value="ops" selected>Engineering &amp; Ops</option>
-        </select>
-      </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
-        <input id="f-manager" type="checkbox" />
-        <span>Jadikan sebagai <strong>Manager</strong> (Pusat Komando)</span>
-      </label>
-      <button class="btn btn-primary" type="submit" style="width:100%;padding:9px;">Simpan Agent</button>
-    </form>
+    </div>
+  </div>
+
+  <div id="updating-overlay" class="updating-overlay">
+    <div class="empty-stage-card" style="max-width:420px;">
+      <h3 id="updating-title">Memasang Update dari GitHub Releases...</h3>
+      <p id="updating-msg">Binary sedang diverifikasi (SHA256), migrasi database dijalankan, dan server sedang restart otomatis. Halaman akan memuat ulang begitu siap.</p>
+    </div>
   </div>
 
   <script>
-    const ROOM_LABELS = {
-      command: 'Command & Meeting',
-      riset: 'Research & Analysis',
-      strategy: 'Strategy & Business',
-      ops: 'Engineering & Ops',
-    };
+    (() => {
+      const ROOMS = {
+        riset: { label: "Research & Analysis", short: "Riset", bounds: { x0: 0, x1: 8, y0: 0, y1: 8 }, doorToHub: { x: 7.4, y: 7.4 } },
+        strategy: { label: "Strategy & Business", short: "Strategy", bounds: { x0: 8, x1: 16, y0: 0, y1: 8 }, doorToHub: { x: 8.6, y: 7.4 } },
+        command: { label: "Command & Meeting", short: "Command", bounds: { x0: 0, x1: 8, y0: 8, y1: 16 }, doorToHub: { x: 7.4, y: 8.6 } },
+        ops: { label: "Engineering & Ops", short: "Ops", bounds: { x0: 8, x1: 16, y0: 8, y1: 16 }, doorToHub: { x: 8.6, y: 8.6 } },
+      };
 
-    const ROOM_COORDS = {
-      command: { cx: 25, cy: 27 },
-      riset: { cx: 75, cy: 27 },
-      strategy: { cx: 25, cy: 74 },
-      ops: { cx: 75, cy: 74 },
-    };
+      // Predefined cozy non-overlapping floor slots per room (match furniture layout!)
+      const ROOM_SLOTS = {
+        riset: [
+          { x: 4.1, y: 4.9 }, { x: 2.3, y: 5.5 }, { x: 5.9, y: 5.4 },
+          { x: 3.1, y: 2.6 }, { x: 5.8, y: 2.8 }, { x: 6.4, y: 6.4 },
+        ],
+        strategy: [
+          { x: 12.1, y: 4.8 }, { x: 10.3, y: 5.5 }, { x: 13.8, y: 5.3 },
+          { x: 10.6, y: 2.7 }, { x: 13.5, y: 2.7 }, { x: 14.2, y: 6.5 },
+        ],
+        command: [
+          { x: 2.3, y: 12.3 }, { x: 5.9, y: 12.2 }, { x: 4.1, y: 10.4 },
+          { x: 4.2, y: 14.0 }, { x: 2.1, y: 10.3 }, { x: 6.1, y: 14.1 },
+        ],
+        ops: [
+          { x: 13.1, y: 12.3 }, { x: 10.4, y: 14.2 }, { x: 14.1, y: 14.3 },
+          { x: 10.2, y: 11.4 }, { x: 12.1, y: 14.4 }, { x: 14.4, y: 10.6 },
+        ],
+      };
 
-    const state = {
-      agents: [],
-      logs: [],
-      chats: {},
-      onlineAgents: new Set(),
-      selectedSlug: null,
-      meetingActive: false,
-      meetingSummary: null,
-      backendOnline: false,
-      version: 'v0.2.0',
-      previousRooms: {},
-    };
+      const STATUS_LABELS = {
+        working: "Working",
+        idle: "Idle",
+        need_approval: "Need Approval",
+        offline: "Offline",
+      };
 
-    const appShell = document.getElementById('app-shell');
-    const connPill = document.getElementById('conn-pill');
-    const connText = document.getElementById('conn-text');
-    const versionPill = document.getElementById('version-pill');
-    const agentsLayer = document.getElementById('agents-layer');
-    const emptyOverlay = document.getElementById('empty-overlay');
-    const sampleOrigin = document.getElementById('sample-origin');
-    const workCardsEl = document.getElementById('work-cards');
-    const teamCountLabel = document.getElementById('team-count-label');
-    const btnMeeting = document.getElementById('btn-meeting');
-    const btnFullscreen = document.getElementById('btn-fullscreen');
-    const meetingBanner = document.getElementById('meeting-banner');
-    const meetingBannerBody = document.getElementById('meeting-banner-body');
-    const inspectorEmpty = document.getElementById('inspector-empty');
-    const inspectorBody = document.getElementById('inspector-body');
-    const sbAvatar = document.getElementById('sb-avatar');
-    const sbName = document.getElementById('sb-name');
-    const sbRole = document.getElementById('sb-role');
-    const sbRoomPill = document.getElementById('sb-room-pill');
-    const sbTask = document.getElementById('sb-task');
-    const sbProgressPct = document.getElementById('sb-progress-pct');
-    const sbProgressFill = document.getElementById('sb-progress-fill');
-    const btnToggleManager = document.getElementById('btn-toggle-manager');
-    const btnDeleteAgent = document.getElementById('btn-delete-agent');
-    const logsListEl = document.getElementById('logs-list');
-    const logsCountEl = document.getElementById('logs-count');
-    const chatHeaderTitle = document.getElementById('chat-header-title');
-    const chatOnlineTag = document.getElementById('chat-online-tag');
-    const chatMessagesEl = document.getElementById('chat-messages');
-    const chatForm = document.getElementById('chat-form');
-    const chatInput = document.getElementById('chat-input');
-    const addModal = document.getElementById('add-modal');
+      const state = {
+        agents: [],
+        logs: [],
+        chats: {},
+        selectedSlug: null,
+        meetingActive: false,
+        meetingSummary: null,
+        onlineAgents: new Set(),
+        versionInfo: { current_version: "v0.3.0", latest_version: "v0.3.0", update_available: false, release_url: "" },
+        editingSlug: null,
+        modalJobs: [],
+        simActors: new Map(), // slug -> { x, y, targetX, targetY, waypoints, room, facing, phase, slotIdx, screenX, screenY, bubbleY }
+      };
 
-    if (sampleOrigin && window.location.origin.startsWith('http')) {
-      sampleOrigin.textContent = window.location.origin;
-    }
+      const cam = {
+        panX: 0,
+        panY: 0,
+        zoom: 1,
+        autoZoom: 1,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        moved: false,
+      };
 
-    function normalizeRoom(room) {
-      const r = String(room || '').trim().toLowerCase();
-      if (['command', 'meeting', 'manager'].includes(r)) return 'command';
-      if (['riset', 'research', 'analysis'].includes(r)) return 'riset';
-      if (['strategy', 'bizdev', 'business'].includes(r)) return 'strategy';
-      return 'ops';
-    }
+      const canvas = document.getElementById("iso-canvas");
+      const ctx = canvas.getContext("2d");
+      const stageEl = document.getElementById("office-stage");
+      const bubbleLayer = document.getElementById("bubble-layer");
 
-    function selectedAgent() {
-      return state.agents.find((a) => a.slug === state.selectedSlug) || null;
-    }
+      const el = {
+        shell: document.getElementById("app-shell"),
+        connPill: document.getElementById("conn-pill"),
+        connText: document.getElementById("conn-text"),
+        versionPill: document.getElementById("version-pill"),
+        btnUpdateReady: document.getElementById("btn-update-ready"),
+        btnMeeting: document.getElementById("btn-meeting"),
+        btnFullscreen: document.getElementById("btn-fullscreen"),
+        hudAgentCount: document.getElementById("hud-agent-count"),
+        emptyOverlay: document.getElementById("empty-stage-overlay"),
+        workFeedBar: document.getElementById("work-feed-bar"),
+        workCards: document.getElementById("work-cards"),
+        feedSummary: document.getElementById("feed-summary-count"),
+        onlineBadge: document.getElementById("online-badge"),
+        switcher: document.getElementById("agent-switcher"),
+        inspAvatar: document.getElementById("insp-avatar"),
+        inspName: document.getElementById("insp-name"),
+        inspMgrBadge: document.getElementById("insp-mgr-badge"),
+        inspRoom: document.getElementById("insp-room"),
+        inspRole: document.getElementById("insp-role"),
+        inspJobdescs: document.getElementById("insp-jobdescs"),
+        inspTask: document.getElementById("insp-task"),
+        inspPct: document.getElementById("insp-pct"),
+        inspProgress: document.getElementById("insp-progress"),
+        btnToggleMgr: document.getElementById("btn-toggle-mgr"),
+        btnEditAgent: document.getElementById("btn-edit-agent"),
+        btnDeleteAgent: document.getElementById("btn-delete-agent"),
+        logCount: document.getElementById("log-count"),
+        logList: document.getElementById("log-list"),
+        chatHeader: document.getElementById("chat-header"),
+        chatModeTag: document.getElementById("chat-mode-tag"),
+        chatMessages: document.getElementById("chat-messages"),
+        chatForm: document.getElementById("chat-form"),
+        chatInput: document.getElementById("chat-input"),
+        agentModal: document.getElementById("agent-modal"),
+        modalTitle: document.getElementById("modal-agent-title"),
+        agentForm: document.getElementById("agent-form"),
+        fSlug: document.getElementById("f-slug"),
+        fName: document.getElementById("f-name"),
+        fJobInput: document.getElementById("f-job-input"),
+        fJobTags: document.getElementById("f-job-tags"),
+        fRoom: document.getElementById("f-room"),
+        fColor: document.getElementById("f-color"),
+        fManager: document.getElementById("f-manager"),
+        updateModal: document.getElementById("update-modal"),
+        updateDesc: document.getElementById("update-modal-desc"),
+        updateErr: document.getElementById("update-modal-error"),
+        btnConfirmUpdate: document.getElementById("btn-confirm-update"),
+        updatingOverlay: document.getElementById("updating-overlay"),
+        updatingTitle: document.getElementById("updating-title"),
+        updatingMsg: document.getElementById("updating-msg"),
+      };
 
-    function renderAll() {
-      renderHeader();
-      renderFloorplanAgents();
-      renderWorkFeed();
-      renderSidebar();
-      renderMeetingBanner();
-    }
+      function esc(str) {
+        return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
+        }[m]));
+      }
 
-    function renderHeader() {
-      connPill.classList.toggle('offline', !state.backendOnline);
-      connText.textContent = state.backendOnline ? 'ONLINE • Live SSE' : 'Menghubungkan...';
-      btnMeeting.classList.toggle('active', state.meetingActive);
-      btnMeeting.textContent = state.meetingActive ? 'Akhiri Meeting' : 'Panggil Meeting';
-    }
+      function normalizeRoom(room) {
+        const key = String(room || "").trim().toLowerCase();
+        if (["command", "meeting", "manager"].includes(key)) return "command";
+        if (["riset", "research", "analysis"].includes(key)) return "riset";
+        if (["strategy", "bizdev", "business"].includes(key)) return "strategy";
+        if (["ops", "operasional", "coding", "dev", "engineering"].includes(key)) return "ops";
+        return "ops";
+      }
 
-    function renderFloorplanAgents() {
-      emptyOverlay.classList.toggle('visible', state.agents.length === 0);
+      function initials(name) {
+        const parts = String(name || "AI").trim().split(/\s+/);
+        return ((parts[0]?.[0] || "A") + (parts[1]?.[0] || parts[0]?.[1] || "I")).toUpperCase();
+      }
 
-      const byRoom = { command: [], riset: [], strategy: [], ops: [] };
-      state.agents.forEach((a) => {
-        const rm = normalizeRoom(a.current_room);
-        byRoom[rm].push(a);
-      });
+      function formatTime(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      }
 
-      Object.entries(byRoom).forEach(([rm, list]) => {
-        const el = document.querySelector(`[data-room-count="${rm}"]`);
-        if (el) el.textContent = `${list.length} agent`;
-      });
+      function getJobs(agent) {
+        if (Array.isArray(agent?.jobdescs) && agent.jobdescs.length) return agent.jobdescs;
+        if (agent?.role) return [agent.role];
+        return [];
+      }
 
-      const existingNodes = {};
-      agentsLayer.querySelectorAll('.agent-node').forEach((n) => {
-        existingNodes[n.dataset.slug] = n;
-      });
+      function setConn(online, label) {
+        el.connPill.classList.toggle("offline", !online);
+        el.connText.textContent = label;
+      }
 
-      const activeSlugs = new Set(state.agents.map((a) => a.slug));
-      Object.entries(existingNodes).forEach(([slug, node]) => {
-        if (!activeSlugs.has(slug)) node.remove();
-      });
+      function selectedAgent() {
+        return state.agents.find((a) => a.slug === state.selectedSlug) || state.agents[0] || null;
+      }
 
-      Object.entries(byRoom).forEach(([roomKey, list]) => {
-        const base = ROOM_COORDS[roomKey];
-        list.forEach((agent, idx) => {
-          const cols = list.length > 1 ? 2 : 1;
-          const col = idx % cols;
-          const row = Math.floor(idx / cols);
-          const offsetX = list.length === 1 ? 0 : (col === 0 ? -10 : 10);
-          const offsetY = list.length <= 2 ? 2 : (row === 0 ? -7 : 10);
-          const targetX = base.cx + offsetX;
-          const targetY = base.cy + offsetY;
+      // ======================== 2.5D ISOMETRIC CANVAS ENGINE ========================
+      const TILE_W = 28;
+      const TILE_H = 14;
+      const TILE_Z = 22;
 
-          let node = existingNodes[agent.slug];
+      function updateCanvasSize() {
+        const rect = stageEl.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(200, Math.floor(rect.width));
+        const h = Math.max(200, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        // Auto-fit 16x16 diamond + outer labels cleanly into stage (including 390px mobile)
+        cam.autoZoom = Math.min((w * 0.84) / 920, (h * 0.84) / 540);
+        cam.autoZoom = Math.max(0.35, Math.min(1.32, cam.autoZoom));
+      }
+
+      function iso(x, y, z = 0) {
+        const w = stageEl.clientWidth || 800;
+        const h = stageEl.clientHeight || 500;
+        const s = cam.autoZoom * cam.zoom;
+        const cx = w * 0.5 + cam.panX;
+        const cy = h * 0.5 + cam.panY - 96 * s;
+        const sx = cx + (x - y) * TILE_W * s;
+        const sy = cy + ((x + y) * TILE_H - z * TILE_Z) * s;
+        return { x: sx, y: sy, s };
+      }
+
+      function drawPoly(pts, fill, stroke, lineWidth = 1) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
+      }
+
+      function drawIsoBox(x, y, z, dx, dy, dz, topCol, leftCol, rightCol, strokeCol = "rgba(15,23,42,0.7)") {
+        const p001 = iso(x, y, z + dz);
+        const p101 = iso(x + dx, y, z + dz);
+        const p111 = iso(x + dx, y + dy, z + dz);
+        const p011 = iso(x, y + dy, z + dz);
+        const p100 = iso(x + dx, y, z);
+        const p110 = iso(x + dx, y + dy, z);
+        const p010 = iso(x, y + dy, z);
+
+        // Left-front face (y + dy)
+        drawPoly([p011, p111, p110, p010], leftCol, strokeCol, 1);
+        // Right-front face (x + dx)
+        drawPoly([p101, p111, p110, p100], rightCol, strokeCol, 1);
+        // Top face
+        drawPoly([p001, p101, p111, p011], topCol, strokeCol, 1);
+      }
+
+      function drawFloorAndWallsBase(now) {
+        // Outer base slab under 16x16 floor
+        drawIsoBox(0, 0, -0.45, 16, 16, 0.45, "#8f5c34", "#1b2436", "#131a29", "#0f172a");
+
+        // Room floor quads
+        drawPoly([iso(0,0,0), iso(8,0,0), iso(8,8,0), iso(0,8,0)], "#b97a45", "#5a361a", 1);       // Riset (warm wood)
+        drawPoly([iso(8,0,0), iso(16,0,0), iso(16,8,0), iso(8,8,0)], "#c2824b", "#5a361a", 1);      // Strategy (warm wood)
+        drawPoly([iso(0,8,0), iso(8,8,0), iso(8,16,0), iso(0,16,0)], "#b47642", "#5a361a", 1);      // Command (warm wood)
+        drawPoly([iso(8,8,0), iso(16,8,0), iso(16,16,0), iso(8,16,0)], "#334155", "#1e293b", 1);    // Ops (slate tiles)
+
+        // Subtle floor planks on wood rooms & tiles on Ops room
+        ctx.save();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(82, 46, 18, 0.25)";
+        for (let i = 1; i < 16; i++) {
+          if (i === 8) continue;
+          // wood horizontal seams (for Riset/Strategy/Command)
+          if (i < 8) {
+            const a = iso(0, i, 0), b = iso(16, i, 0);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          } else {
+            const a = iso(0, i, 0), b = iso(8, i, 0);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.42)";
+        for (let i = 8; i <= 16; i++) {
+          const a = iso(i, 8, 0), b = iso(i, 16, 0);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          const c = iso(8, i, 0), d = iso(16, i, 0);
+          ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+        }
+        ctx.restore();
+
+        // Floor selection / status rings under characters
+        for (const agent of state.agents) {
+          const actor = state.simActors.get(agent.slug);
+          if (!actor) continue;
+          const isSelected = state.selectedSlug === agent.slug;
+          const isAlert = agent.status === "need_approval";
+          if (!isSelected && !isAlert) continue;
+          const p = iso(actor.x, actor.y, 0.02);
+          const pulse = 1 + Math.sin(now * 0.006) * 0.08;
+          const rx = 24 * p.s * pulse;
+          const ry = 12 * p.s * pulse;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fillStyle = isSelected ? "rgba(34, 211, 238, 0.16)" : "rgba(239, 68, 68, 0.18)";
+          ctx.fill();
+          ctx.lineWidth = 2.6 * Math.max(0.7, p.s);
+          ctx.strokeStyle = isSelected ? "#22d3ee" : "#ef4444";
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = isSelected ? "#22d3ee" : "#ef4444";
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Back outer walls (behind all furniture & characters)
+        drawIsoBox(-0.25, -0.25, 0, 0.25, 16.25, 2.7, "#334155", "#243247", "#2b3a52");
+        drawIsoBox(0, -0.25, 0, 16.25, 0.25, 2.7, "#334155", "#1f2c3f", "#273549");
+
+        // Wall decorations on outer back walls (Riset charts on x=0 and y=0 walls; Strategy target/code screen on y=0 wall)
+        drawWallFrames(now);
+      }
+
+      function drawAllRoomLabels() {
+        drawCutawayRoomLabel("Ruang Riset", -0.15, 4.0, 3.35, 28, -14);
+        drawCutawayRoomLabel("Ruang Strategy / BizDev", 16.58, 3.6, -0.58, 28, -14);
+        drawCutawayRoomLabel("Ruang Meeting / Command", 4.0, 16.58, -0.58, 28, 14);
+        drawCutawayRoomLabel("Ruang Operasional", 16.58, 12.4, -0.58, 28, -14);
+      }
+
+      function drawWallFrames(now) {
+        // Framed charts in Riset on x=0 wall
+        const framesLeft = [
+          { y: 1.5, accent: "#38bdf8" },
+          { y: 3.8, accent: "#f59e0b" },
+          { y: 5.9, accent: "#22c55e" },
+        ];
+        for (const f of framesLeft) {
+          const p0 = iso(0.02, f.y, 1.2);
+          const p1 = iso(0.02, f.y + 1.3, 1.2);
+          const p2 = iso(0.02, f.y + 1.3, 2.2);
+          const p3 = iso(0.02, f.y, 2.2);
+          drawPoly([p0, p1, p2, p3], "#f8fafc", "#475569", 1.5);
+          // mini trend / bars
+          ctx.save();
+          ctx.strokeStyle = f.accent;
+          ctx.lineWidth = Math.max(1.2, 2 * p0.s);
+          const c0 = iso(0.03, f.y + 0.25, 1.5);
+          const c1 = iso(0.03, f.y + 0.65, 1.9);
+          const c2 = iso(0.03, f.y + 1.05, 1.75);
+          ctx.beginPath(); ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Framed analytics & bullseye poster on Strategy y=0 wall
+        const wFrames = [
+          { x: 10.6, kind: "code" },
+          { x: 13.0, kind: "target" },
+        ];
+        for (const wf of wFrames) {
+          const p0 = iso(wf.x, 0.02, 1.15);
+          const p1 = iso(wf.x + 1.6, 0.02, 1.15);
+          const p2 = iso(wf.x + 1.6, 0.02, 2.25);
+          const p3 = iso(wf.x, 0.02, 2.25);
+          drawPoly([p0, p1, p2, p3], wf.kind === "code" ? "#0f172a" : "#fef3c7", "#64748b", 1.5);
+          const center = iso(wf.x + 0.8, 0.04, 1.7);
+          if (wf.kind === "target") {
+            ctx.save();
+            ctx.beginPath(); ctx.arc(center.x, center.y, 11 * center.s, 0, Math.PI * 2);
+            ctx.fillStyle = "#ef4444"; ctx.fill();
+            ctx.beginPath(); ctx.arc(center.x, center.y, 6 * center.s, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff"; ctx.fill();
+            ctx.beginPath(); ctx.arc(center.x, center.y, 2.5 * center.s, 0, Math.PI * 2);
+            ctx.fillStyle = "#ef4444"; ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.save();
+            ctx.strokeStyle = "#22c55e";
+            ctx.lineWidth = Math.max(1, 1.6 * center.s);
+            const a = iso(wf.x + 0.25, 0.04, 1.45);
+            const b = iso(wf.x + 0.75, 0.04, 1.9);
+            const c = iso(wf.x + 1.3, 0.04, 1.75);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawCutawayRoomLabel(text, x, y, z, dx, dy) {
+        const p = iso(x, y, z);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.font = `700 ${Math.max(8, Math.round(11 * p.s))}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.textAlign = "center";
+        ctx.shadowBlur = 4;
+        ctx.shadowColor = "rgba(0,0,0,0.95)";
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+
+      function buildSceneDrawables(now) {
+        const items = [];
+        const add = (depth, fn) => items.push({ depth, fn });
+
+        // 1. Inner dividing walls with doorway openings
+        // Vertical inner wall x=8 (doorways at y=3.3..4.8 and y=11.3..12.8)
+        for (const [y0, y1] of [[0.1, 3.2], [4.9, 7.9], [8.1, 11.2], [12.9, 15.9]]) {
+          add(8 + (y0 + y1) * 0.5, () => drawIsoBox(7.88, y0, 0, 0.24, y1 - y0, 2.2, "#3b4963", "#263348", "#1e293b"));
+        }
+        // Horizontal inner wall y=8 (doorways at x=3.3..4.8 and x=11.3..12.8)
+        for (const [x0, x1] of [[0.1, 3.2], [4.9, 7.9], [8.1, 11.2], [12.9, 15.9]]) {
+          add((x0 + x1) * 0.5 + 8, () => drawIsoBox(x0, 7.88, 0, x1 - x0, 0.24, 2.2, "#3b4963", "#263348", "#1e293b"));
+        }
+
+        // 2. Riset room props
+        for (const by of [0.6, 4.9]) {
+          add(0.8 + by + 0.7, () => {
+            drawIsoBox(0.35, by, 0, 0.75, 1.5, 2.1, "#78492a", "#5c361d", "#4a2a16");
+            // colored books on shelves
+            const bookColors = ["#ef4444", "#38bdf8", "#f59e0b", "#22c55e", "#a855f7"];
+            for (let row = 0; row < 3; row++) {
+              const bz = 0.45 + row * 0.52;
+              for (let k = 0; k < 4; k++) {
+                drawIsoBox(0.95, by + 0.15 + k * 0.28, bz, 0.18, 0.22, 0.36, bookColors[(row + k) % 5], bookColors[(row + k) % 5], "#1e293b", "rgba(0,0,0,0.4)");
+              }
+            }
+          });
+        }
+        // Riset desk + dual monitors
+        add(4.1 + 3.4, () => {
+          drawIsoBox(3.1, 2.9, 0, 2.2, 1.0, 0.82, "#a16638", "#7c4b27", "#633a1d");
+          // Dual monitors
+          drawIsoBox(3.4, 3.15, 0.82, 0.65, 0.12, 0.52, "#1e293b", "#0f172a", "#020617");
+          drawIsoBox(3.46, 3.24, 0.9, 0.53, 0.04, 0.36, "#38bdf8", "#0284c7", "#0369a1");
+          drawIsoBox(4.3, 3.15, 0.82, 0.65, 0.12, 0.52, "#1e293b", "#0f172a", "#020617");
+          drawIsoBox(4.36, 3.24, 0.9, 0.53, 0.04, 0.36, "#22d3ee", "#0891b2", "#0e7490");
+        });
+        add(7.0 + 1.1, () => drawPlant(7.0, 1.1));
+
+        // 3. Strategy / BizDev room props
+        // Standing whiteboard
+        add(9.3 + 2.2, () => {
+          drawIsoBox(8.7, 1.4, 0.65, 0.16, 1.8, 1.35, "#f8fafc", "#e2e8f0", "#cbd5e1");
+          drawIsoBox(8.74, 1.5, 0, 0.08, 0.1, 0.65, "#475569", "#334155", "#1e293b");
+          drawIsoBox(8.74, 3.0, 0, 0.08, 0.1, 0.65, "#475569", "#334155", "#1e293b");
+        });
+        // Strategy desk + laptop + lamp
+        add(12.2 + 3.4, () => {
+          drawIsoBox(11.1, 2.9, 0, 2.2, 1.0, 0.82, "#a16638", "#7c4b27", "#633a1d");
+          // Laptop
+          drawIsoBox(11.8, 3.2, 0.82, 0.6, 0.42, 0.06, "#cbd5e1", "#94a3b8", "#64748b");
+          drawIsoBox(11.82, 3.18, 0.88, 0.56, 0.06, 0.38, "#38bdf8", "#0284c7", "#1e293b");
+          // Green desk lamp
+          drawIsoBox(11.3, 3.15, 0.82, 0.18, 0.18, 0.42, "#22c55e", "#16a34a", "#15803d");
+        });
+        add(14.8 + 1.0, () => drawPlant(14.8, 1.0));
+
+        // 4. Command & Meeting room props
+        // Presentation screen on tripod
+        add(6.1 + 9.4, () => {
+          drawIsoBox(6.0, 9.2, 0.75, 0.14, 1.4, 1.15, "#f8fafc", "#e2e8f0", "#cbd5e1");
+          drawIsoBox(6.03, 9.85, 0, 0.08, 0.1, 0.75, "#475569", "#334155", "#1e293b");
+        });
+        // Conference oval table + chairs
+        add(4.0 + 12.1, () => {
+          drawIsoBox(3.0, 11.4, 0, 2.2, 1.5, 0.76, "#e2e8f0", "#94a3b8", "#64748b");
+          // Laptop on conference table
+          drawIsoBox(3.8, 11.9, 0.76, 0.46, 0.34, 0.05, "#475569", "#334155", "#1e293b");
+        });
+        add(1.1 + 14.6, () => drawPlant(1.1, 14.6));
+
+        // 5. Ops / Engineering room props
+        // Server racks with animated blinking LEDs
+        for (let r = 0; r < 4; r++) {
+          const rx = 8.9 + r * 0.92;
+          add(rx + 9.2, () => {
+            drawIsoBox(rx, 8.75, 0, 0.74, 0.82, 2.1, "#1e293b", "#0f172a", "#020617", "#334155");
+            // Blinking LEDs on front face
+            for (let row = 0; row < 4; row++) {
+              const on = Math.sin(now * 0.005 + r * 1.7 + row) > -0.2;
+              const lp = iso(rx + 0.25, 9.58, 0.45 + row * 0.4);
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(lp.x, lp.y, 2.5 * Math.max(0.7, lp.s), 0, Math.PI * 2);
+              ctx.fillStyle = on ? (row % 2 === 0 ? "#22c55e" : "#22d3ee") : "#334155";
+              if (on) { ctx.shadowBlur = 8; ctx.shadowColor = ctx.fillStyle; }
+              ctx.fill();
+              ctx.restore();
+            }
+          });
+        }
+        // Telemetry screens on Ops wall + technical desks
+        add(13.2 + 8.4, () => {
+          drawIsoBox(12.9, 8.2, 1.0, 1.1, 0.1, 0.8, "#020617", "#0f172a", "#020617", "#38bdf8");
+          drawIsoBox(14.2, 8.2, 1.0, 1.1, 0.1, 0.8, "#020617", "#0f172a", "#020617", "#22c55e");
+        });
+        add(13.3 + 11.4, () => {
+          drawIsoBox(12.2, 10.9, 0, 2.1, 0.95, 0.82, "#64748b", "#475569", "#334155");
+          drawIsoBox(12.9, 11.15, 0.82, 0.68, 0.12, 0.5, "#0f172a", "#22d3ee", "#0284c7");
+        });
+        add(10.4 + 13.3, () => {
+          drawIsoBox(9.5, 12.8, 0, 1.9, 0.9, 0.82, "#64748b", "#475569", "#334155");
+          drawIsoBox(10.1, 13.0, 0.82, 0.65, 0.12, 0.48, "#0f172a", "#22c55e", "#15803d");
+        });
+
+        // 6. Dynamic AI Characters (1 AI = 1 Character, painter-sorted!)
+        for (const agent of state.agents) {
+          const actor = state.simActors.get(agent.slug);
+          if (!actor) continue;
+          add(actor.x + actor.y + 0.15, () => drawCharacter(agent, actor, now));
+        }
+
+        items.sort((a, b) => a.depth - b.depth);
+        return items;
+      }
+
+      function drawPlant(x, y) {
+        drawIsoBox(x, y, 0, 0.55, 0.55, 0.5, "#b45309", "#92400e", "#78350f");
+        const c = iso(x + 0.27, y + 0.27, 0.85);
+        ctx.save();
+        ctx.fillStyle = "#16a34a";
+        ctx.strokeStyle = "#064e3b";
+        ctx.lineWidth = 1.4;
+        for (const [ox, oy] of [[-7, 2], [7, 2], [0, -7], [0, 4]]) {
+          ctx.beginPath();
+          ctx.ellipse(c.x + ox * c.s, c.y + oy * c.s, 7 * c.s, 5 * c.s, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawCharacter(agent, actor, now) {
+        const s = iso(actor.x, actor.y, 0).s;
+        const moving = actor.waypoints.length > 0 || Math.hypot(actor.targetX - actor.x, actor.targetY - actor.y) > 0.05;
+        const working = !moving && agent.status === "working";
+
+        const walkBob = moving ? Math.abs(Math.sin(now * 0.015 + actor.phase)) * 0.12 : 0;
+        const workBob = working ? Math.sin(now * 0.012 + actor.phase) * 0.035 : 0;
+        const base = iso(actor.x, actor.y, walkBob + workBob);
+
+        ctx.save();
+        // Ground contact shadow
+        const sh = iso(actor.x, actor.y, 0.01);
+        ctx.beginPath();
+        ctx.ellipse(sh.x, sh.y, 13 * s, 6.5 * s, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(2, 6, 23, 0.48)";
+        ctx.fill();
+
+        const cx = base.x;
+        const cy = base.y;
+        const outfit = agent.avatar_color || "#38bdf8";
+
+        ctx.strokeStyle = "#0b1120";
+        ctx.lineWidth = Math.max(1.2, 1.8 * s);
+        ctx.lineJoin = "round";
+
+        // Legs (animated stride when walking)
+        const stride = moving ? Math.sin(now * 0.015 + actor.phase) * 5 * s : 0;
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.roundRect(cx - 7 * s, cy - 16 * s + stride * 0.5, 5.5 * s, 16 * s, 2.5 * s);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(cx + 1.5 * s, cy - 16 * s - stride * 0.5, 5.5 * s, 16 * s, 2.5 * s);
+        ctx.fill(); ctx.stroke();
+
+        // Torso / Suit jacket
+        ctx.fillStyle = outfit;
+        ctx.beginPath();
+        ctx.roundRect(cx - 10 * s, cy - 38 * s, 20 * s, 24 * s, 5 * s);
+        ctx.fill(); ctx.stroke();
+
+        // Crisp white shirt V + tie
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.moveTo(cx - 4 * s, cy - 37 * s);
+        ctx.lineTo(cx + 4 * s, cy - 37 * s);
+        ctx.lineTo(cx, cy - 26 * s);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = agent.is_manager ? "#f59e0b" : "#0f172a";
+        ctx.beginPath();
+        ctx.moveTo(cx - 1.5 * s, cy - 35 * s);
+        ctx.lineTo(cx + 1.5 * s, cy - 35 * s);
+        ctx.lineTo(cx, cy - 26 * s);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated Arms (typing bob vs walking swing)
+        const armL = moving ? stride : (working ? Math.sin(now * 0.02 + actor.phase) * 3.5 * s : 0);
+        const armR = moving ? -stride : (working ? Math.cos(now * 0.02 + actor.phase) * 3.5 * s : 0);
+        ctx.fillStyle = outfit;
+        ctx.beginPath();
+        ctx.roundRect(cx - 14.5 * s, cy - 36 * s + armL * 0.4, 5 * s, 16 * s, 2.5 * s);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(cx + 9.5 * s, cy - 36 * s + armR * 0.4, 5 * s, 16 * s, 2.5 * s);
+        ctx.fill(); ctx.stroke();
+
+        // Head
+        const headY = cy - 49 * s;
+        ctx.fillStyle = "#f4c8a6";
+        ctx.beginPath();
+        ctx.arc(cx, headY, 9.5 * s, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+
+        // Hair cap
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(cx, headY - 2 * s, 9.6 * s, Math.PI * 0.95, Math.PI * 2.05);
+        ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(cx - 3.2 * s, headY + 0.5 * s, 1.3 * s, 0, Math.PI * 2);
+        ctx.arc(cx + 3.2 * s, headY + 0.5 * s, 1.3 * s, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Manager Gold Crown Badge
+        if (agent.is_manager) {
+          const ky = headY - 12 * s;
+          ctx.fillStyle = "#f59e0b";
+          ctx.strokeStyle = "#78350f";
+          ctx.beginPath();
+          ctx.moveTo(cx - 6 * s, ky);
+          ctx.lineTo(cx - 7 * s, ky - 7 * s);
+          ctx.lineTo(cx - 2 * s, ky - 3 * s);
+          ctx.lineTo(cx, ky - 9 * s);
+          ctx.lineTo(cx + 2 * s, ky - 3 * s);
+          ctx.lineTo(cx + 7 * s, ky - 7 * s);
+          ctx.lineTo(cx + 6 * s, ky);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+
+        // Cache screen hit-box and bubble anchor for clicks/overlay
+        actor.screenX = cx;
+        actor.screenY = cy - 28 * s;
+        actor.hitRadius = 22 * s;
+        actor.bubbleX = cx;
+        actor.bubbleY = headY - (agent.is_manager ? 26 : 16) * s;
+
+        ctx.restore();
+      }
+
+      function syncActorTargets() {
+        const activeSlugs = new Set(state.agents.map((a) => a.slug));
+        for (const slug of Array.from(state.simActors.keys())) {
+          if (!activeSlugs.has(slug)) state.simActors.delete(slug);
+        }
+
+        const roomSlotCounters = { riset: 0, strategy: 0, command: 0, ops: 0 };
+
+        for (const agent of state.agents) {
+          const roomKey = normalizeRoom(agent.current_room);
+          const slots = ROOM_SLOTS[roomKey] || ROOM_SLOTS.ops;
+          const idx = roomSlotCounters[roomKey] ?? 0;
+          roomSlotCounters[roomKey] = idx + 1;
+          const slot = slots[idx % slots.length];
+
+          let actor = state.simActors.get(agent.slug);
+          if (!actor) {
+            actor = {
+              x: slot.x,
+              y: slot.y,
+              targetX: slot.x,
+              targetY: slot.y,
+              waypoints: [],
+              room: roomKey,
+              phase: (agent.slug.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) % 10) * 0.7,
+              screenX: 0,
+              screenY: 0,
+              hitRadius: 20,
+              bubbleX: 0,
+              bubbleY: 0,
+            };
+            state.simActors.set(agent.slug, actor);
+          } else if (actor.room !== roomKey || Math.hypot(actor.targetX - slot.x, actor.targetY - slot.y) > 0.1) {
+            const wps = [];
+            if (actor.room !== roomKey) {
+              const fromDoor = ROOMS[actor.room]?.doorToHub || { x: 8, y: 8 };
+              const toDoor = ROOMS[roomKey]?.doorToHub || { x: 8, y: 8 };
+              wps.push(fromDoor, { x: 8, y: 8 }, toDoor);
+            }
+            wps.push({ x: slot.x, y: slot.y });
+            actor.waypoints = wps;
+            actor.targetX = slot.x;
+            actor.targetY = slot.y;
+            actor.room = roomKey;
+          }
+        }
+      }
+
+      function updateActors(dt) {
+        const speed = 3.2; // tiles/sec
+        for (const actor of state.simActors.values()) {
+          if (actor.waypoints.length === 0) continue;
+          const next = actor.waypoints[0];
+          const dx = next.x - actor.x;
+          const dy = next.y - actor.y;
+          const dist = Math.hypot(dx, dy);
+          const step = speed * dt;
+          if (dist <= step) {
+            actor.x = next.x;
+            actor.y = next.y;
+            actor.waypoints.shift();
+          } else {
+            actor.x += (dx / dist) * step;
+            actor.y += (dy / dist) * step;
+          }
+        }
+      }
+
+      const bubbleNodes = new Map();
+      function syncBubbles() {
+        const activeSlugs = new Set(state.agents.map((a) => a.slug));
+        for (const [slug, node] of bubbleNodes.entries()) {
+          if (!activeSlugs.has(slug)) {
+            node.remove();
+            bubbleNodes.delete(slug);
+          }
+        }
+
+        for (const agent of state.agents) {
+          const actor = state.simActors.get(agent.slug);
+          if (!actor) continue;
+          let node = bubbleNodes.get(agent.slug);
           if (!node) {
-            node = document.createElement('div');
-            node.className = 'agent-node';
-            node.dataset.slug = agent.slug;
-            node.innerHTML = `
-              <div class="agent-bubble">
-                <div class="agent-bubble-name" data-bname></div>
-                <div class="agent-bubble-thought" data-bthought></div>
-              </div>
-              <div class="sprite-wrap">
-                <div class="select-ring"></div>
-                <div class="sprite-body">
-                  <div class="sprite-status-orb" data-orb></div>
-                  <div class="sprite-head"></div>
-                  <div class="sprite-torso" data-torso></div>
-                </div>
-              </div>
-              <div class="agent-mini-bar"><div class="agent-mini-fill" data-mfill></div></div>
-            `;
-            node.addEventListener('click', () => {
-              state.selectedSlug = agent.slug;
-              renderAll();
-              if (window.innerWidth <= 960) switchMobileTab('command');
+            node = document.createElement("div");
+            node.className = "iso-bubble";
+            node.addEventListener("click", (e) => {
+              e.stopPropagation();
+              selectAgent(agent.slug);
             });
-            agentsLayer.appendChild(node);
+            bubbleLayer.appendChild(node);
+            bubbleNodes.set(agent.slug, node);
           }
 
-          const moved = state.previousRooms[agent.slug] && state.previousRooms[agent.slug] !== roomKey;
-          state.previousRooms[agent.slug] = roomKey;
-          if (moved) {
-            node.classList.add('walking');
-            clearTimeout(node._walkTimer);
-            node._walkTimer = setTimeout(() => node.classList.remove('walking'), 1200);
+          node.classList.toggle("selected", state.selectedSlug === agent.slug);
+          const pad = Math.min(90, (stageEl.clientWidth || 390) * 0.22);
+          const clampedX = Math.max(pad, Math.min((stageEl.clientWidth || 390) - pad, actor.bubbleX));
+          node.style.left = `${clampedX}px`;
+          node.style.top = `${Math.max(44, actor.bubbleY)}px`;
+          const thought = agent.thought_bubble || agent.current_task || "Standby";
+          node.innerHTML = `
+            <span class="iso-bubble-dot dot-${esc(agent.status)}"></span>
+            ${agent.is_manager ? '<span class="mgr-pill">MGR</span>' : ""}
+            <span class="iso-bubble-text"><span class="iso-bubble-name">${esc(agent.name)}</span> — ${esc(thought)}</span>
+          `;
+        }
+      }
+
+      let lastFrame = performance.now();
+      function renderLoop(now) {
+        requestAnimationFrame(renderLoop);
+        if (document.hidden) { lastFrame = now; return; }
+        const dt = Math.min(0.05, (now - lastFrame) / 1000);
+        lastFrame = now;
+
+        updateCanvasSize();
+        updateActors(dt);
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, stageEl.clientWidth, stageEl.clientHeight);
+
+        drawFloorAndWallsBase(now);
+        const drawables = buildSceneDrawables(now);
+        for (const d of drawables) d.fn();
+        drawAllRoomLabels();
+
+        ctx.restore();
+        syncBubbles();
+      }
+
+      // ======================== CAMERA & CANVAS HIT-TESTING ========================
+      stageEl.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".iso-bubble") || e.target.closest(".stage-hud-top") || e.target.closest(".empty-stage-overlay")) return;
+        cam.dragging = true;
+        cam.moved = false;
+        cam.lastX = e.clientX;
+        cam.lastY = e.clientY;
+        stageEl.classList.add("dragging");
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!cam.dragging) return;
+        const dx = e.clientX - cam.lastX;
+        const dy = e.clientY - cam.lastY;
+        if (Math.hypot(dx, dy) > 3) cam.moved = true;
+        cam.panX += dx;
+        cam.panY += dy;
+        cam.lastX = e.clientX;
+        cam.lastY = e.clientY;
+      });
+
+      window.addEventListener("pointerup", (e) => {
+        if (!cam.dragging) return;
+        cam.dragging = false;
+        stageEl.classList.remove("dragging");
+        if (!cam.moved) {
+          const rect = stageEl.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          let hit = null;
+          let bestDist = Infinity;
+          for (const agent of state.agents) {
+            const actor = state.simActors.get(agent.slug);
+            if (!actor) continue;
+            const d = Math.hypot(px - actor.screenX, py - actor.screenY);
+            if (d <= actor.hitRadius && d < bestDist) {
+              bestDist = d;
+              hit = agent.slug;
+            }
           }
-
-          node.style.left = `${targetX}%`;
-          node.style.top = `${targetY}%`;
-          node.classList.toggle('selected', agent.slug === state.selectedSlug);
-          node.classList.toggle('working', agent.status === 'working');
-
-          const bname = node.querySelector('[data-bname]');
-          bname.innerHTML = `${escapeHtml(agent.name)}${agent.is_manager ? '<span class="mgr-crown">MGR</span>' : ''}`;
-          node.querySelector('[data-bthought]').textContent = agent.thought_bubble || agent.current_task;
-          node.querySelector('[data-orb]').className = `sprite-status-orb status-${agent.status}`;
-          const torso = node.querySelector('[data-torso]');
-          torso.style.background = agent.avatar_color || '#38bdf8';
-          torso.textContent = (agent.name || 'A').slice(0, 1).toUpperCase();
-          node.querySelector('[data-mfill]').style.width = `${agent.progress || 0}%`;
-        });
-      });
-    }
-
-    function renderWorkFeed() {
-      teamCountLabel.textContent = `${state.agents.length} agent terdaftar • ${state.onlineAgents.size} polling aktif`;
-      if (state.agents.length === 0) {
-        workCardsEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;align-self:center;">Belum ada aktivitas. Kirim event dari AI agent Anda untuk melihat pergerakan real-time.</div>';
-        return;
-      }
-
-      workCardsEl.innerHTML = state.agents
-        .map((a) => {
-          const sel = a.slug === state.selectedSlug ? 'selected' : '';
-          const mgr = a.is_manager ? '<span class="mgr-crown">MGR</span>' : '';
-          return `
-            <div class="work-card ${sel}" data-wcard="${escapeHtml(a.slug)}">
-              <div class="work-card-top">
-                <span style="display:flex;align-items:center;gap:6px;min-width:0;">
-                  <span style="width:8px;height:8px;border-radius:50%;display:inline-block;" class="status-${a.status}"></span>
-                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(a.name)}</span>
-                  ${mgr}
-                </span>
-                <span style="color:var(--cyan);font-size:11px;">${a.progress}%</span>
-              </div>
-              <div class="work-card-task" title="${escapeHtml(a.current_task)}">${escapeHtml(a.current_task)}</div>
-              <div class="work-card-foot">
-                <span>${escapeHtml(ROOM_LABELS[normalizeRoom(a.current_room)] || a.current_room)}</span>
-                <span>${escapeHtml(a.role)}</span>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-
-      workCardsEl.querySelectorAll('[data-wcard]').forEach((el) => {
-        el.addEventListener('click', () => {
-          state.selectedSlug = el.dataset.wcard;
-          renderAll();
-          if (window.innerWidth <= 960) switchMobileTab('command');
-        });
-      });
-    }
-
-    function renderSidebar() {
-      const agent = selectedAgent();
-      if (!agent) {
-        inspectorEmpty.style.display = 'block';
-        inspectorBody.style.display = 'none';
-        return;
-      }
-      inspectorEmpty.style.display = 'none';
-      inspectorBody.style.display = 'flex';
-
-      const normRoom = normalizeRoom(agent.current_room);
-      sbAvatar.textContent = (agent.name || 'A').slice(0, 1).toUpperCase();
-      sbAvatar.style.background = agent.avatar_color || '#6366f1';
-      sbName.textContent = agent.name + (agent.is_manager ? ' (Manager)' : '');
-      sbRole.textContent = `${agent.role} • @${agent.slug}`;
-      sbRoomPill.textContent = ROOM_LABELS[normRoom] || agent.current_room;
-      sbTask.textContent = agent.current_task;
-      sbProgressPct.textContent = `${agent.progress}%`;
-      sbProgressFill.style.width = `${agent.progress}%`;
-      btnToggleManager.textContent = agent.is_manager ? 'Manager Aktif' : 'Set Manager';
-      btnToggleManager.classList.toggle('active', Boolean(agent.is_manager));
-
-      document.querySelectorAll('#status-grid .status-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.status === agent.status);
-      });
-      document.querySelectorAll('#room-mover .room-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.room === normRoom);
+          if (hit) selectAgent(hit);
+        }
       });
 
-      chatHeaderTitle.textContent = `Command — ${agent.name}`;
-      chatInput.placeholder = agent.is_manager
-        ? `Beri instruksi ke Manager (${agent.name})...`
-        : `Kirim command langsung ke ${agent.name}...`;
-      chatOnlineTag.textContent = state.onlineAgents.has(agent.slug)
-        ? 'Agent Online (Live)'
-        : 'Antrean Inbox (/api/agent/inbox)';
+      stageEl.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.91;
+        cam.zoom = Math.max(0.55, Math.min(2.2, cam.zoom * factor));
+      }, { passive: false });
 
-      renderLogs();
-      renderChats();
-    }
+      document.getElementById("btn-zoom-in").addEventListener("click", () => {
+        cam.zoom = Math.min(2.2, cam.zoom * 1.15);
+      });
+      document.getElementById("btn-zoom-out").addEventListener("click", () => {
+        cam.zoom = Math.max(0.55, cam.zoom * 0.87);
+      });
+      document.getElementById("btn-reset-cam").addEventListener("click", () => {
+        cam.panX = 0;
+        cam.panY = 0;
+        cam.zoom = 1;
+      });
 
-    function renderLogs() {
-      const logs = state.logs.slice(0, 25);
-      logsCountEl.textContent = `${state.logs.length} log`;
-      logsListEl.innerHTML = logs
-        .map((l) => `
-          <div class="log-item">
-            <span class="log-dot"></span>
-            <div>
-              <span>${escapeHtml(l.message)}</span>
-              <span class="log-time">${formatClock(l.created_at)}</span>
-            </div>
-          </div>
-        `)
-        .join('');
-    }
-
-    function renderChats() {
-      const list = state.chats[state.selectedSlug] || [];
-      chatMessagesEl.innerHTML = list
-        .map((m) => {
-          const cls = m.sender === 'user' ? 'user' : 'agent';
-          const who = m.sender === 'user' ? (m.sender_name || 'Commander') : (m.sender_name || m.agent_slug);
-          const pendingNote = m.sender === 'user' && m.reply_status === 'pending' ? ' (menunggu agent)' : '';
-          return `
-            <div class="msg-row ${cls}">
-              <div class="msg-meta">${escapeHtml(who)} &bull; ${formatClock(m.created_at)}${pendingNote}</div>
-              <div class="msg-bubble">${escapeHtml(m.message)}</div>
-            </div>
-          `;
-        })
-        .join('');
-      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
-    }
-
-    function renderMeetingBanner() {
-      if (state.meetingActive && state.meetingSummary) {
-        meetingBannerBody.textContent = state.meetingSummary;
-        meetingBanner.classList.add('visible');
-      } else {
-        meetingBanner.classList.remove('visible');
-      }
-    }
-
-    function upsertAgent(updated) {
-      const idx = state.agents.findIndex((a) => a.slug === updated.slug);
-      if (idx >= 0) state.agents[idx] = { ...state.agents[idx], ...updated };
-      else state.agents.push(updated);
-      if (!state.selectedSlug) state.selectedSlug = updated.slug;
-      renderAll();
-    }
-
-    function pushLog(log) {
-      if (state.logs.some((i) => i.id && i.id === log.id)) return;
-      state.logs.unshift(log);
-      if (state.logs.length > 50) state.logs.length = 50;
-      renderLogs();
-    }
-
-    function pushChat(msg) {
-      const list = state.chats[msg.agent_slug] || (state.chats[msg.agent_slug] = []);
-      const existingIdx = list.findIndex((m) => m.id === msg.id);
-      if (existingIdx >= 0) list[existingIdx] = msg;
-      else list.push(msg);
-      if (msg.agent_slug === state.selectedSlug) renderChats();
-    }
-
-    // API calls
-    async function loadState() {
-      try {
-        const res = await fetch('/api/state');
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        state.backendOnline = true;
-        state.version = data.version || state.version;
-        state.agents = data.agents || [];
-        state.logs = data.logs || [];
-        state.chats = data.chats || {};
-        state.meetingActive = Boolean(data.meeting_active);
-        state.meetingSummary = data.meeting_summary || null;
-        state.onlineAgents = new Set(data.online_agents || []);
+      // ======================== UI RENDERING & ACTIONS ========================
+      function renderAll() {
+        syncActorTargets();
+        const count = state.agents.length;
+        el.hudAgentCount.textContent = `${count} AI Aktif`;
+        el.feedSummary.textContent = `${count} AI terdaftar`;
+        el.onlineBadge.textContent = `${state.onlineAgents.size} online`;
+        el.emptyOverlay.classList.toggle("visible", count === 0);
 
         if (!state.selectedSlug || !state.agents.some((a) => a.slug === state.selectedSlug)) {
-          const mgr = state.agents.find((a) => a.is_manager);
-          state.selectedSlug = (mgr || state.agents[0] || {}).slug || null;
+          state.selectedSlug = state.agents[0]?.slug || null;
         }
-        versionPill.textContent = state.version;
-        renderAll();
-      } catch {
-        state.backendOnline = false;
-        renderHeader();
-      }
-    }
 
-    async function checkSystemVersion() {
-      try {
-        const res = await fetch('/api/system/version');
-        if (!res.ok) return;
-        const data = await res.json();
-        versionPill.href = data.release_url || versionPill.href;
-        if (data.update_available) {
-          versionPill.classList.add('update');
-          versionPill.textContent = `${data.current_version} → ${data.latest_version} (Update!)`;
+        el.btnMeeting.classList.toggle("active", state.meetingActive);
+        el.btnMeeting.textContent = state.meetingActive ? "Selesai Meeting" : "Panggil Meeting";
+
+        renderWorkFeed();
+        renderSwitcher();
+        renderInspector();
+        renderLogs();
+        renderChats();
+      }
+
+      function renderWorkFeed() {
+        if (!state.agents.length) {
+          el.workCards.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted);padding:4px 0;">Menunggu AI agent mendaftar lewat skill atau tombol + Tambah Agent...</div>`;
+          return;
+        }
+        el.workCards.innerHTML = state.agents.map((a) => {
+          const jobs = getJobs(a);
+          return `
+            <div class="work-card ${a.slug === state.selectedSlug ? "active" : ""}" data-select="${esc(a.slug)}">
+              <div class="work-card-top">
+                <div class="work-card-name">
+                  <span class="iso-bubble-dot dot-${esc(a.status)}"></span>
+                  <span>${esc(a.name)}</span>
+                  ${a.is_manager ? '<span class="mgr-pill">MGR</span>' : ""}
+                </div>
+                <span style="font-size:10.5px;color:var(--cyan);font-weight:700;">${Number(a.progress || 0)}%</span>
+              </div>
+              <div class="work-card-jobs">${esc(jobs.join(" • ") || a.role)}</div>
+              <div class="work-card-task">${esc(ROOMS[normalizeRoom(a.current_room)]?.short || a.current_room)}: ${esc(a.current_task || "Standby")}</div>
+              <div class="mini-track"><div class="mini-fill" style="width:${Math.max(0, Math.min(100, Number(a.progress || 0)))}%;"></div></div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function renderSwitcher() {
+        el.switcher.innerHTML = state.agents.map((a) => `
+          <button type="button" class="agent-chip ${a.slug === state.selectedSlug ? "active" : ""}" data-select="${esc(a.slug)}">
+            <span class="iso-bubble-dot dot-${esc(a.status)}"></span>
+            <span>${esc(a.name)}</span>
+            ${a.is_manager ? '<span class="mgr-pill">MGR</span>' : ""}
+          </button>
+        `).join("");
+      }
+
+      function renderInspector() {
+        const agent = selectedAgent();
+        if (!agent) {
+          el.inspAvatar.textContent = "AI";
+          el.inspAvatar.style.background = "#334155";
+          el.inspName.textContent = "Belum ada AI Agent";
+          el.inspMgrBadge.style.display = "none";
+          el.inspRoom.textContent = "—";
+          el.inspRole.textContent = "Tambahkan agent via UI atau skill";
+          el.inspJobdescs.innerHTML = "";
+          el.inspTask.textContent = "—";
+          el.inspPct.textContent = "0%";
+          el.inspProgress.style.width = "0%";
+          el.btnToggleMgr.disabled = true;
+          el.btnEditAgent.disabled = true;
+          el.btnDeleteAgent.disabled = true;
+          el.chatHeader.textContent = "Command & Chat";
+          return;
+        }
+
+        el.btnToggleMgr.disabled = false;
+        el.btnEditAgent.disabled = false;
+        el.btnDeleteAgent.disabled = false;
+
+        const roomKey = normalizeRoom(agent.current_room);
+        el.inspAvatar.textContent = initials(agent.name);
+        el.inspAvatar.style.background = agent.avatar_color || "#6366f1";
+        el.inspName.textContent = agent.name;
+        el.inspMgrBadge.style.display = agent.is_manager ? "inline-block" : "none";
+        el.inspRoom.textContent = ROOMS[roomKey]?.label || agent.current_room;
+        el.inspRole.textContent = `${agent.role || "AI Agent"} • ${STATUS_LABELS[agent.status] || agent.status}`;
+
+        const jobs = getJobs(agent);
+        el.inspJobdescs.innerHTML = jobs.map((j) => `<span class="jobdesc-chip">${esc(j)}</span>`).join("")
+          || `<span style="font-size:11px;color:var(--text-muted);">Belum ada jobdesc</span>`;
+
+        el.inspTask.textContent = agent.current_task || "Standby";
+        el.inspPct.textContent = `${agent.progress || 0}%`;
+        el.inspProgress.style.width = `${agent.progress || 0}%`;
+
+        el.btnToggleMgr.textContent = agent.is_manager ? "Manager Aktif" : "Set Manager";
+        el.btnToggleMgr.disabled = Boolean(agent.is_manager);
+
+        document.querySelectorAll(".status-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.status === agent.status);
+        });
+        document.querySelectorAll(".room-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.room === roomKey);
+        });
+
+        el.chatHeader.textContent = `Command — ${agent.name}`;
+        el.chatModeTag.textContent = state.onlineAgents.has(agent.slug) ? "Agent Online" : "Inbox Queue";
+      }
+
+      function renderLogs() {
+        el.logCount.textContent = `${state.logs.length} log`;
+        el.logList.innerHTML = state.logs.slice(0, 14).map((l) => `
+          <div class="log-item">
+            <span class="log-bullet"></span>
+            <div>
+              <div>${esc(l.message)}</div>
+              <div class="log-time">${formatTime(l.created_at)}</div>
+            </div>
+          </div>
+        `).join("") || `<div style="font-size:11px;color:var(--text-muted);">Belum ada aktivitas.</div>`;
+      }
+
+      function renderChats() {
+        const agent = selectedAgent();
+        const items = agent ? (state.chats[agent.slug] || []) : [];
+        let html = "";
+        if (state.meetingActive && state.meetingSummary) {
+          html += `<div class="chat-msg system"><div class="chat-meta">Koordinasi Command &amp; Meeting</div><div class="chat-body">${esc(state.meetingSummary)}</div></div>`;
+        }
+        for (const m of items) {
+          const cls = m.sender === "user" ? "user" : "agent";
+          const pending = m.sender === "user" && m.reply_status === "pending" ? " (menunggu agent)" : "";
+          html += `<div class="chat-msg ${cls}"><div class="chat-meta">${esc(m.sender_name || m.sender)} • ${formatTime(m.created_at)}${pending}</div><div class="chat-body">${esc(m.message)}</div></div>`;
+        }
+        el.chatMessages.innerHTML = html || `<div style="font-size:11.5px;color:var(--text-muted);margin:auto 0;text-align:center;">Belum ada command untuk agent ini.</div>`;
+        el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+      }
+
+      function selectAgent(slug) {
+        if (!slug || state.selectedSlug === slug) return;
+        state.selectedSlug = slug;
+        renderWorkFeed();
+        renderSwitcher();
+        renderInspector();
+        renderChats();
+      }
+
+      document.body.addEventListener("click", (e) => {
+        const card = e.target.closest("[data-select]");
+        if (card) selectAgent(card.dataset.select);
+      });
+
+      // Status, Room, Manager, Delete actions
+      document.querySelectorAll(".status-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const agent = selectedAgent();
+          if (!agent) return;
+          await postJson(`/api/agents/${encodeURIComponent(agent.slug)}/status`, { status: btn.dataset.status });
+        });
+      });
+
+      document.querySelectorAll(".room-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const agent = selectedAgent();
+          if (!agent) return;
+          await postJson(`/api/agents/${encodeURIComponent(agent.slug)}/status`, { status: agent.status || "working", room: btn.dataset.room });
+        });
+      });
+
+      el.btnToggleMgr.addEventListener("click", async () => {
+        const agent = selectedAgent();
+        if (!agent) return;
+        await patchJson(`/api/agents/${encodeURIComponent(agent.slug)}`, { is_manager: true });
+      });
+
+      el.btnDeleteAgent.addEventListener("click", async () => {
+        const agent = selectedAgent();
+        if (!agent) return;
+        if (!confirm(`Hapus agent ${agent.name}?`)) return;
+        await fetch(`/api/agents/${encodeURIComponent(agent.slug)}`, { method: "DELETE" });
+        await loadState();
+      });
+
+      el.btnMeeting.addEventListener("click", async () => {
+        const res = await postJson("/api/meeting", { active: !state.meetingActive });
+        if (res?.ok) {
+          state.meetingActive = res.meeting_active;
+          state.meetingSummary = res.summary || null;
+          if (Array.isArray(res.agents)) state.agents = res.agents;
+          renderAll();
+        }
+      });
+
+      el.chatForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const agent = selectedAgent();
+        const text = el.chatInput.value.trim();
+        if (!agent || !text) return;
+        el.chatInput.value = "";
+        await postJson(`/api/agents/${encodeURIComponent(agent.slug)}/chat`, { message: text });
+      });
+
+      // ======================== MODAL CREATE / EDIT AGENT + MULTI-JOBDESC ========================
+      function renderModalJobs() {
+        el.fJobTags.innerHTML = state.modalJobs.map((job, idx) => `
+          <span class="job-tag">
+            <span>${esc(job)}</span>
+            <button type="button" data-remove-job="${idx}" title="Hapus jobdesc">&times;</button>
+          </span>
+        `).join("") || `<span style="font-size:11px;color:var(--text-muted);">Belum ada jobdesc ditambahkan.</span>`;
+      }
+
+      function addModalJob(raw) {
+        const val = String(raw || "").trim();
+        if (!val) return;
+        if (state.modalJobs.some((j) => j.toLowerCase() === val.toLowerCase())) return;
+        state.modalJobs.push(val);
+        renderModalJobs();
+      }
+
+      el.fJobTags.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-remove-job]");
+        if (!btn) return;
+        const idx = Number(btn.dataset.removeJob);
+        state.modalJobs.splice(idx, 1);
+        renderModalJobs();
+      });
+
+      document.getElementById("btn-add-job").addEventListener("click", () => {
+        addModalJob(el.fJobInput.value);
+        el.fJobInput.value = "";
+        el.fJobInput.focus();
+      });
+
+      el.fJobInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addModalJob(el.fJobInput.value);
+          el.fJobInput.value = "";
+        }
+      });
+
+      document.querySelectorAll(".preset-chip").forEach((chip) => {
+        chip.addEventListener("click", () => addModalJob(chip.dataset.preset));
+      });
+
+      function openAgentModal(mode, agent = null) {
+        state.editingSlug = mode === "edit" && agent ? agent.slug : null;
+        el.modalTitle.textContent = state.editingSlug ? `Edit AI Agent & Jobdesc (${agent.name})` : "Daftarkan AI Agent Baru";
+        el.fSlug.value = agent ? agent.slug : "";
+        el.fSlug.disabled = Boolean(state.editingSlug);
+        el.fName.value = agent ? agent.name : "";
+        el.fRoom.value = agent ? normalizeRoom(agent.home_room || agent.current_room) : "ops";
+        el.fColor.value = agent?.avatar_color || "#38bdf8";
+        el.fManager.checked = Boolean(agent?.is_manager);
+        state.modalJobs = agent ? [...getJobs(agent)] : [];
+        el.fJobInput.value = "";
+        renderModalJobs();
+        el.agentModal.classList.add("open");
+      }
+
+      document.getElementById("btn-add-agent").addEventListener("click", () => openAgentModal("create"));
+      document.getElementById("btn-empty-add").addEventListener("click", () => openAgentModal("create"));
+      el.btnEditAgent.addEventListener("click", () => {
+        const agent = selectedAgent();
+        if (agent) openAgentModal("edit", agent);
+      });
+      document.getElementById("btn-cancel-agent").addEventListener("click", () => el.agentModal.classList.remove("open"));
+
+      el.agentForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (el.fJobInput.value.trim()) {
+          addModalJob(el.fJobInput.value);
+          el.fJobInput.value = "";
+        }
+        const payload = {
+          name: el.fName.value.trim(),
+          jobdescs: state.modalJobs,
+          room: el.fRoom.value,
+          avatar_color: el.fColor.value,
+          is_manager: el.fManager.checked,
+        };
+        if (state.editingSlug) {
+          const res = await patchJson(`/api/agents/${encodeURIComponent(state.editingSlug)}`, payload);
+          if (res?.ok) {
+            state.selectedSlug = res.agent.slug;
+            el.agentModal.classList.remove("open");
+            await loadState();
+          }
         } else {
-          versionPill.textContent = data.current_version || state.version;
+          payload.slug = el.fSlug.value.trim().toLowerCase();
+          const res = await postJson("/api/agents", payload);
+          if (res?.ok) {
+            state.selectedSlug = res.agent.slug;
+            el.agentModal.classList.remove("open");
+            await loadState();
+          }
         }
-      } catch {}
-    }
+      });
 
-    function connectSSE() {
-      if (typeof EventSource === 'undefined') return;
-      const es = new EventSource('/api/stream');
-      es.addEventListener('connected', (evt) => {
-        state.backendOnline = true;
+      // ======================== 1-CLICK GITHUB RELEASE UPDATER ========================
+      async function checkVersion(force = false) {
         try {
-          const d = JSON.parse(evt.data);
+          const res = await fetch(`/api/system/version${force ? "?force=1" : ""}`);
+          const data = await res.json();
+          if (!data?.ok) return;
+          state.versionInfo = data;
+          el.versionPill.textContent = data.current_version;
+          if (data.update_available) {
+            el.btnUpdateReady.textContent = `\u2B06 Update ${data.latest_version}`;
+            el.btnUpdateReady.classList.add("visible");
+          } else {
+            el.btnUpdateReady.classList.remove("visible");
+          }
+        } catch (_) {}
+      }
+
+      el.versionPill.addEventListener("click", async () => {
+        el.versionPill.textContent = "Checking...";
+        await checkVersion(true);
+        if (!state.versionInfo.update_available) {
+          setTimeout(() => { el.versionPill.textContent = state.versionInfo.current_version; }, 1200);
+        }
+      });
+
+      el.btnUpdateReady.addEventListener("click", () => {
+        const info = state.versionInfo;
+        el.updateErr.style.display = "none";
+        el.updateDesc.innerHTML = `Rilis baru <strong>${esc(info.latest_version)}</strong> tersedia (saat ini: <strong>${esc(info.current_version)}</strong>).<br><br>Server akan mengunduh binary statis terbaru dari GitHub Releases, memverifikasi SHA256, menjalankan migrasi SQLite, lalu restart otomatis.`;
+        el.updateModal.classList.add("open");
+      });
+
+      document.getElementById("btn-cancel-update").addEventListener("click", () => {
+        el.updateModal.classList.remove("open");
+      });
+
+      function waitForServerRestart() {
+        el.updatingOverlay.classList.add("visible");
+        const timer = setInterval(async () => {
+          try {
+            const res = await fetch("/up", { cache: "no-store" });
+            if (res.ok) {
+              clearInterval(timer);
+              window.location.reload();
+            }
+          } catch (_) {}
+        }, 1500);
+      }
+
+      el.btnConfirmUpdate.addEventListener("click", async () => {
+        el.btnConfirmUpdate.disabled = true;
+        el.btnConfirmUpdate.textContent = "Mengunduh...";
+        el.updateErr.style.display = "none";
+        try {
+          const res = await fetch("/api/system/update", { method: "POST" });
+          const data = await res.json();
+          if (res.ok && data.updated) {
+            el.updateModal.classList.remove("open");
+            el.updatingTitle.textContent = `Memasang ${data.to}...`;
+            waitForServerRestart();
+          } else if (res.ok && !data.updated) {
+            el.updateModal.classList.remove("open");
+            await checkVersion(true);
+          } else {
+            el.updateErr.textContent = data?.error || "Update gagal diproses.";
+            el.updateErr.style.display = "block";
+          }
+        } catch (err) {
+          el.updateErr.textContent = "Koneksi terputus saat memeriksa update.";
+          el.updateErr.style.display = "block";
+        } finally {
+          el.btnConfirmUpdate.disabled = false;
+          el.btnConfirmUpdate.textContent = "Unduh & Update Sekarang";
+        }
+      });
+
+      // ======================== FULLSCREEN & MOBILE TABS ========================
+      function updateFullscreenLabel() {
+        const isNative = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const isCss = el.shell.classList.contains("css-fullscreen");
+        const active = isNative || isCss;
+        el.btnFullscreen.innerHTML = active
+          ? `&#x2715; <span class="btn-label-hide-sm">Keluar</span>`
+          : `&#x26F6; <span class="btn-label-hide-sm">Fullscreen</span>`;
+      }
+
+      el.btnFullscreen.addEventListener("click", async () => {
+        const isNative = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const isCss = el.shell.classList.contains("css-fullscreen");
+        if (isNative) {
+          await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
+          return;
+        }
+        if (isCss) {
+          el.shell.classList.remove("css-fullscreen");
+          updateFullscreenLabel();
+          return;
+        }
+        const req = el.shell.requestFullscreen || el.shell.webkitRequestFullscreen;
+        if (req) {
+          try { await req.call(el.shell); return; } catch (_) {}
+        }
+        el.shell.classList.add("css-fullscreen");
+        updateFullscreenLabel();
+      });
+
+      document.addEventListener("fullscreenchange", updateFullscreenLabel);
+
+      document.getElementById("btn-toggle-feed").addEventListener("click", (e) => {
+        const collapsed = el.workFeedBar.classList.toggle("collapsed");
+        e.target.textContent = collapsed ? "Tampilkan" : "Sembunyikan";
+      });
+
+      document.querySelectorAll(".mobile-tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.mobileTarget;
+          el.shell.dataset.mobileTab = target;
+          document.querySelectorAll(".mobile-tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+
+      // ======================== NETWORK / SSE ========================
+      async function postJson(url, body) {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return res.json().catch(() => null);
+      }
+
+      async function patchJson(url, body) {
+        const res = await fetch(url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return res.json().catch(() => null);
+      }
+
+      function upsertAgent(agent) {
+        const idx = state.agents.findIndex((a) => a.slug === agent.slug);
+        if (idx >= 0) state.agents[idx] = agent;
+        else state.agents.push(agent);
+        state.agents.sort((a, b) => Number(b.is_manager) - Number(a.is_manager) || a.id - b.id);
+      }
+
+      async function loadState() {
+        try {
+          const res = await fetch("/api/state");
+          const data = await res.json();
+          if (!data?.ok) return;
+          state.agents = data.agents || [];
+          state.logs = data.logs || [];
+          state.chats = data.chats || {};
+          state.meetingActive = Boolean(data.meeting_active);
+          state.meetingSummary = data.meeting_summary || null;
+          state.onlineAgents = new Set(data.online_agents || []);
+          renderAll();
+        } catch (_) {}
+      }
+
+      function connectSSE() {
+        const es = new EventSource("/api/stream");
+        es.addEventListener("connected", (e) => {
+          setConn(true, "ONLINE • Laravel Rust");
+          const d = JSON.parse(e.data || "{}");
           if (Array.isArray(d.online_agents)) state.onlineAgents = new Set(d.online_agents);
-        } catch {}
-        renderHeader();
-      });
-      es.addEventListener('agent_updated', (evt) => {
-        const d = JSON.parse(evt.data);
-        if (d.agent) {
-          state.onlineAgents.add(d.agent.slug);
-          upsertAgent(d.agent);
-        }
-      });
-      es.addEventListener('agent_removed', (evt) => {
-        const d = JSON.parse(evt.data);
-        state.agents = state.agents.filter((a) => a.slug !== d.slug);
-        if (state.selectedSlug === d.slug) state.selectedSlug = (state.agents[0] || {}).slug || null;
-        renderAll();
-      });
-      es.addEventListener('log_added', (evt) => {
-        const d = JSON.parse(evt.data);
-        if (d.log) pushLog(d.log);
-      });
-      es.addEventListener('chat_message', (evt) => {
-        const d = JSON.parse(evt.data);
-        if (d.message) pushChat(d.message);
-      });
-      es.addEventListener('meeting_toggled', (evt) => {
-        const d = JSON.parse(evt.data);
-        state.meetingActive = Boolean(d.active);
-        state.meetingSummary = d.summary || null;
-        if (Array.isArray(d.agents)) d.agents.forEach(upsertAgent);
-        renderAll();
-      });
-      es.onerror = () => {
-        state.backendOnline = false;
-        renderHeader();
-      };
-    }
-
-    async function updateStatus(payload) {
-      const agent = selectedAgent();
-      if (!agent) return;
-      const res = await fetch(`/api/agents/${encodeURIComponent(agent.slug)}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: agent.status, ...payload }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        if (d.agent) upsertAgent(d.agent);
-        if (d.log) pushLog(d.log);
+        });
+        es.addEventListener("agent_updated", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.agent) {
+            upsertAgent(d.agent);
+            state.onlineAgents.add(d.agent.slug);
+            renderAll();
+          }
+        });
+        es.addEventListener("agent_removed", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          state.agents = state.agents.filter((a) => a.slug !== d.slug);
+          renderAll();
+        });
+        es.addEventListener("log_added", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.log) {
+            state.logs.unshift(d.log);
+            state.logs = state.logs.slice(0, 50);
+            renderLogs();
+          }
+        });
+        es.addEventListener("chat_message", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          const m = d.message;
+          if (!m) return;
+          if (!state.chats[m.agent_slug]) state.chats[m.agent_slug] = [];
+          const list = state.chats[m.agent_slug];
+          if (!list.some((x) => x.id === m.id)) list.push(m);
+          if (m.in_reply_to) {
+            const orig = list.find((x) => x.id === m.in_reply_to);
+            if (orig) orig.reply_status = "answered";
+          }
+          renderChats();
+        });
+        es.addEventListener("meeting_toggled", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          state.meetingActive = Boolean(d.active);
+          state.meetingSummary = d.summary || null;
+          if (Array.isArray(d.agents)) state.agents = d.agents;
+          renderAll();
+        });
+        es.addEventListener("system_updating", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          el.updatingTitle.textContent = `Memasang ${d.to || "rilis terbaru"}...`;
+          waitForServerRestart();
+        });
+        es.onerror = () => setConn(false, "Reconnecting...");
       }
-    }
 
-    // Event Listeners
-    document.querySelectorAll('#status-grid .status-btn').forEach((btn) => {
-      btn.addEventListener('click', () => updateStatus({ status: btn.dataset.status }));
-    });
-    document.querySelectorAll('#room-mover .room-btn').forEach((btn) => {
-      btn.addEventListener('click', () => updateStatus({ room: btn.dataset.room }));
-    });
-    btnToggleManager.addEventListener('click', async () => {
-      const agent = selectedAgent();
-      if (!agent) return;
-      await updateStatus({ is_manager: !agent.is_manager });
-      await loadState();
-    });
-    btnDeleteAgent.addEventListener('click', async () => {
-      const agent = selectedAgent();
-      if (!agent) return;
-      const res = await fetch(`/api/agents/${encodeURIComponent(agent.slug)}`, { method: 'DELETE' });
-      if (res.ok) {
-        state.agents = state.agents.filter((a) => a.slug !== agent.slug);
-        state.selectedSlug = (state.agents[0] || {}).slug || null;
-        renderAll();
-      }
-    });
-
-    btnMeeting.addEventListener('click', async () => {
-      const res = await fetch('/api/meeting', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active: !state.meetingActive }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        state.meetingActive = Boolean(d.meeting_active);
-        state.meetingSummary = d.summary || null;
-        if (Array.isArray(d.agents)) d.agents.forEach(upsertAgent);
-        renderAll();
-      }
-    });
-
-    document.getElementById('btn-close-meeting').addEventListener('click', () => {
-      meetingBanner.classList.remove('visible');
-    });
-
-    // Fullscreen (Native + iOS CSS fallback)
-    function updateFullscreenBtn() {
-      const active = Boolean(document.fullscreenElement) || appShell.classList.contains('css-fullscreen');
-      btnFullscreen.innerHTML = active
-        ? '&#x2715; <span class="btn-label-hide-sm">Keluar</span>'
-        : '&#x26F6; <span class="btn-label-hide-sm">Fullscreen</span>';
-    }
-    btnFullscreen.addEventListener('click', async () => {
-      const el = document.documentElement;
-      if (document.fullscreenElement) {
-        await document.exitFullscreen().catch(() => {});
-        appShell.classList.remove('css-fullscreen');
-      } else if (el.requestFullscreen) {
-        try {
-          await el.requestFullscreen();
-        } catch {
-          appShell.classList.toggle('css-fullscreen');
-        }
-      } else {
-        appShell.classList.toggle('css-fullscreen');
-      }
-      updateFullscreenBtn();
-    });
-    document.addEventListener('fullscreenchange', updateFullscreenBtn);
-
-    // Mobile Tabs
-    function switchMobileTab(tab) {
-      appShell.dataset.mobileTab = tab;
-      document.querySelectorAll('.mobile-tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.tab === tab);
-      });
-    }
-    document.querySelectorAll('.mobile-tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => switchMobileTab(btn.dataset.tab));
-    });
-
-    // Add Agent Modal
-    const openAddModal = () => addModal.classList.add('visible');
-    const closeAddModal = () => addModal.classList.remove('visible');
-    document.getElementById('btn-add-agent').addEventListener('click', openAddModal);
-    document.getElementById('btn-empty-add').addEventListener('click', openAddModal);
-    document.getElementById('btn-close-modal').addEventListener('click', closeAddModal);
-    document.getElementById('add-agent-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const payload = {
-        slug: document.getElementById('f-slug').value.trim().toLowerCase(),
-        name: document.getElementById('f-name').value.trim(),
-        role: document.getElementById('f-role').value.trim(),
-        room: document.getElementById('f-room').value,
-        is_manager: document.getElementById('f-manager').checked,
-      };
-      const res = await fetch('/api/agents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        closeAddModal();
-        e.target.reset();
-        if (d.agent) {
-          state.selectedSlug = d.agent.slug;
-          await loadState();
-        }
-      }
-    });
-
-    // Send Command / Chat
-    chatForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const agent = selectedAgent();
-      const text = chatInput.value.trim();
-      if (!agent || !text) return;
-      chatInput.value = '';
-      const res = await fetch(`/api/agents/${encodeURIComponent(agent.slug)}/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, sender_name: 'Commander' }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        if (d.user_message) pushChat(d.user_message);
-        if (d.agent_reply) pushChat(d.agent_reply);
-      }
-    });
-
-    function escapeHtml(s) {
-      return String(s ?? '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-    function formatClock(iso) {
-      if (!iso) return 'baru saja';
-      const d = new Date(iso);
-      return Number.isNaN(d.getTime()) ? 'baru saja' : d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    }
-
-    loadState();
-    checkSystemVersion();
-    connectSSE();
+      loadState();
+      connectSSE();
+      checkVersion();
+      requestAnimationFrame(renderLoop);
+    })();
   </script>
 </body>
 </html>

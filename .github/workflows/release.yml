@@ -7,12 +7,13 @@ on:
     workflow_dispatch:
         inputs:
             version:
-                description: "Release tag (e.g. v0.1.0)"
+                description: "Release tag (e.g. v0.3.0)"
                 required: false
-                default: "v0.1.0"
+                default: "v0.3.0"
 
 permissions:
     contents: write
+    actions: write
 
 jobs:
     release-alpine-musl:
@@ -21,7 +22,8 @@ jobs:
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
+            RUSTC_WRAPPER: sccache
+            SCCACHE_GHA_ENABLED: "true"
         steps:
             - uses: actions/checkout@v4
 
@@ -34,8 +36,11 @@ jobs:
               with:
                   targets: x86_64-unknown-linux-musl
 
+            - uses: Mozilla-Actions/sccache-action@v0.0.7
+
             - uses: Swatinem/rust-cache@v2
               with:
+                  shared-key: "alpine-musl-release"
                   cache-on-failure: true
 
             - name: Build static Alpine musl binary and bundle
@@ -46,6 +51,10 @@ jobs:
                   fi
                   bash deploy/alpine/build-musl.sh "${VERSION}"
                   echo "RELEASE_VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+            - name: Print sccache stats
+              if: always()
+              run: sccache --show-stats || true
 
             - name: Publish GitHub Release
               env:
@@ -60,10 +69,10 @@ jobs:
                     gh release upload "${VERSION}" "${PKG}" "${BIN}" "${SUM}" --clobber
                   else
                     gh release create "${VERSION}" "${PKG}" "${BIN}" "${SUM}" \
-                      --title "${VERSION} — Muse Virtual Office (Alpine Linux x86_64 Static musl)" \
-                      --notes "Rilis perdana Muse Virtual Office (${VERSION}):
-                  - UI 3D Isometric WebGL (Three.js + HTML/CSS Overlay) dalam satu file \`public/virtual-office.html\`
-                  - Backend Laravel Rust + SQLite *static-pie musl binary* untuk Alpine Linux \`x86_64\` (tanpa perlu install Rust/Node/DB eksternal)
-                  - Service script OpenRC + contoh konfigurasi HTTPS Caddy & Nginx (SSE ready)
-                  - Paket Skill Agent Muse (\`muse-skill/virtual-office-sync/\`: \`SKILL.md\`, \`voffice-event.sh\`, \`voffice-bridge.py\`)"
+                      --title "${VERSION} — AI Virtual Office (Alpine Linux x86_64 Static musl)" \
+                      --notes "Rilis AI Virtual Office ${VERSION}:
+                  - Denah 2.5D Isometric Canvas (Pure HTML5 Canvas 2D + JS Animation, Zero WebGL / Zero CDN)
+                  - 1 AI = 1 Karakter nyata (tanpa nama fiktif) + dukungan Multi-Jobdesc (> 1 jobdesc per AI) & role Manager
+                  - 1-Klik Auto-Update dari UI (unduh binary + verifikasi SHA256 + migrate --force + in-place restart)
+                  - Live Work Feed, Fullscreen, Mobile Tab Layout, serta Skill Multi-Agent"
                   fi

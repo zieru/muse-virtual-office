@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use laravel::config::Section;
-use laravel::http::client;
+use laravel::http::Response;
 use laravel::http::sse::{Event, EventStream};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -11,10 +11,10 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::config::services::VirtualOffice;
 use crate::models::{ActivityLog, Agent, ChatMessage};
+use crate::services::updater::{self, CURRENT_VERSION, UpdateOutcome};
 use crate::services::{OfficeHub, persona};
 
 const EMBEDDED_OFFICE_HTML: &str = include_str!("../../../public/virtual-office.html");
-const CURRENT_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 #[laravel::input]
 #[validate(anyone)]
@@ -26,6 +26,21 @@ pub struct CreateAgentInput {
     pub name: String,
     #[validate(max_length(160))]
     pub role: Option<String>,
+    pub jobdescs: Option<Vec<String>>,
+    pub room: Option<String>,
+    pub is_manager: Option<bool>,
+    #[validate(max_length(24))]
+    pub avatar_color: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateAgentInput {
+    #[validate(max_length(120))]
+    pub name: Option<String>,
+    #[validate(max_length(160))]
+    pub role: Option<String>,
+    pub jobdescs: Option<Vec<String>>,
     pub room: Option<String>,
     pub is_manager: Option<bool>,
     #[validate(max_length(24))]
@@ -53,12 +68,24 @@ pub struct ToggleMeetingInput {
     pub active: bool,
 }
 
-pub async fn show_ui() -> Html {
-    let path = laravel::config().app.public_path("virtual-office.html");
-    match tokio::fs::read_to_string(&path).await {
-        Ok(html) => Html::raw(html),
-        Err(_) => Html::raw(EMBEDDED_OFFICE_HTML),
+#[laravel::query]
+pub struct VersionQuery {
+    pub force: Option<bool>,
+}
+
+pub async fn show_ui(voffice: Section<VirtualOffice>) -> Html {
+    let debug_mode = std::env::var("APP_DEBUG")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false);
+
+    if voffice.use_external_html || debug_mode {
+        let path = laravel::config().app.public_path("virtual-office.html");
+        if let Ok(html) = tokio::fs::read_to_string(&path).await {
+            return Html::raw(html);
+        }
     }
+
+    Html::raw(EMBEDDED_OFFICE_HTML)
 }
 
 pub async fn state(hub: Inject<OfficeHub>) -> laravel::Result<Json<serde_json::Value>> {
@@ -91,10 +118,12 @@ pub async fn state(hub: Inject<OfficeHub>) -> laravel::Result<Json<serde_json::V
             .push(msg);
     }
 
+    let agent_views: Vec<serde_json::Value> = agents.iter().map(persona::agent_to_json).collect();
+
     Ok(Json(json!({
         "ok": true,
         "version": CURRENT_VERSION,
-        "agents": agents,
+        "agents": agent_views,
         "logs": logs,
         "chats": chats_by_agent,
         "meeting_active": hub.is_meeting_active(),
@@ -146,29 +175,35 @@ pub async fn create_agent(
         .as_deref()
         .map(persona::normalize_room)
         .unwrap_or_else(|| default_room.to_owned());
+
+    let jobdesc_list = match input.jobdescs {
+        Some(ref list) => persona::clean_jobdescs(list),
+        None => input
+            .role
+            .as_deref()
+            .filter(|r| !r.trim().is_empty())
+            .map(|r| vec![r.trim().to_owned()])
+            .unwrap_or_default(),
+    };
+    let jobdescs_str = persona::encode_jobdescs(&jobdesc_list);
     let role = input
         .role
         .filter(|r| !r.trim().is_empty())
-        .unwrap_or_else(|| {
-            if is_manager {
-                "Manager / Koordinator".to_owned()
-            } else {
-                "AI Worker Agent".to_owned()
-            }
-        });
+        .unwrap_or_else(|| persona::role_from_jobdescs(&jobdesc_list, is_manager));
     let color = input
         .avatar_color
         .filter(|c| !c.trim().is_empty())
         .unwrap_or_else(|| persona::pick_color(&input.slug).to_owned());
 
     if is_manager {
-        demote_other_managers(&input.slug).await?;
+        demote_other_managers(&input.slug, &hub).await?;
     }
 
     let agent = if let Some(mut existing) = Agent::first_where(Agent::slug.eq(input.slug.as_str())).await? {
         update!(existing {
             name: input.name,
             role,
+            jobdescs: jobdescs_str,
             home_room: home_room.clone(),
             current_room: home_room.clone(),
             is_manager,
@@ -181,6 +216,7 @@ pub async fn create_agent(
             slug: input.slug.clone(),
             name: input.name,
             role,
+            jobdescs: jobdescs_str,
             home_room: home_room.clone(),
             current_room: home_room.clone(),
             status: "idle",
@@ -193,6 +229,7 @@ pub async fn create_agent(
         .await?
     };
 
+    let jobs_display = persona::parse_jobdescs(&agent.jobdescs);
     let log = create!(ActivityLog {
         agent_slug: agent.slug.clone(),
         event_type: "agent_registered",
@@ -201,20 +238,113 @@ pub async fn create_agent(
         status: agent.status.clone(),
         progress: agent.progress,
         message: format!(
-            "{}{} bergabung di {}.",
+            "{}{} bergabung di {} ({} jobdesc).",
             agent.name,
             if agent.is_manager { " [Manager]" } else { "" },
-            persona::room_label(&agent.current_room)
+            persona::room_label(&agent.current_room),
+            jobs_display.len().max(1)
         ),
     })
     .await?;
 
-    hub.emit("agent_updated", json!({ "agent": &agent }));
+    let agent_json = persona::agent_to_json(&agent);
+    hub.emit("agent_updated", json!({ "agent": &agent_json }));
     hub.emit("log_added", json!({ "log": &log }));
 
     Ok(Json(json!({
         "ok": true,
-        "agent": agent,
+        "agent": agent_json,
+        "log": log,
+    })))
+}
+
+pub async fn update_agent(
+    Params(slug): Params<String>,
+    hub: Inject<OfficeHub>,
+    Valid(input): Valid<UpdateAgentInput>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let mut agent = Agent::first_where(Agent::slug.eq(slug.as_str()))
+        .await?
+        .or_abort(404)?;
+
+    if input.is_manager == Some(true) {
+        demote_other_managers(&agent.slug, &hub).await?;
+    }
+
+    let next_name = input
+        .name
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| agent.name.clone());
+    let next_manager = input.is_manager.unwrap_or(agent.is_manager);
+    let next_home_room = input
+        .room
+        .as_deref()
+        .map(persona::normalize_room)
+        .unwrap_or_else(|| agent.home_room.clone());
+    let next_current_room = if input.room.is_some() {
+        next_home_room.clone()
+    } else {
+        agent.current_room.clone()
+    };
+
+    let cleaned_jobs = input
+        .jobdescs
+        .as_ref()
+        .map(|list| persona::clean_jobdescs(list));
+    let next_jobdescs_str = match &cleaned_jobs {
+        Some(list) => persona::encode_jobdescs(list),
+        None => agent.jobdescs.clone(),
+    };
+    let next_role = match input.role.filter(|r| !r.trim().is_empty()) {
+        Some(r) => r,
+        None => match &cleaned_jobs {
+            Some(list) => persona::role_from_jobdescs(list, next_manager),
+            None => agent.role.clone(),
+        },
+    };
+    let next_color = input
+        .avatar_color
+        .filter(|c| !c.trim().is_empty())
+        .unwrap_or_else(|| agent.avatar_color.clone());
+
+    update!(agent {
+        name: next_name,
+        role: next_role,
+        jobdescs: next_jobdescs_str,
+        home_room: next_home_room,
+        current_room: next_current_room,
+        is_manager: next_manager,
+        avatar_color: next_color,
+    })
+    .await?;
+
+    let job_list = persona::parse_jobdescs(&agent.jobdescs);
+    let log = create!(ActivityLog {
+        agent_slug: agent.slug.clone(),
+        event_type: "agent_updated",
+        from_room: None::<String>,
+        to_room: Some(agent.current_room.clone()),
+        status: agent.status.clone(),
+        progress: agent.progress,
+        message: format!(
+            "Profil & jobdesc {} diperbarui ({}).",
+            agent.name,
+            if job_list.is_empty() {
+                agent.role.clone()
+            } else {
+                job_list.join(", ")
+            }
+        ),
+    })
+    .await?;
+
+    let agent_json = persona::agent_to_json(&agent);
+    hub.emit("agent_updated", json!({ "agent": &agent_json }));
+    hub.emit("log_added", json!({ "log": &log }));
+
+    Ok(Json(json!({
+        "ok": true,
+        "agent": agent_json,
         "log": log,
     })))
 }
@@ -248,7 +378,7 @@ pub async fn update_status(
         .or_abort(404)?;
 
     if input.is_manager == Some(true) {
-        demote_other_managers(&agent.slug).await?;
+        demote_other_managers(&agent.slug, &hub).await?;
     }
 
     let previous_room = agent.current_room.clone();
@@ -307,12 +437,13 @@ pub async fn update_status(
     })
     .await?;
 
-    hub.emit("agent_updated", json!({ "agent": &agent }));
+    let agent_json = persona::agent_to_json(&agent);
+    hub.emit("agent_updated", json!({ "agent": &agent_json }));
     hub.emit("log_added", json!({ "log": &log }));
 
     Ok(Json(json!({
         "ok": true,
-        "agent": agent,
+        "agent": agent_json,
         "log": log,
     })))
 }
@@ -380,15 +511,18 @@ pub async fn toggle_meeting(
     })
     .await?;
 
-    for agent in &updated_agents {
-        hub.emit("agent_updated", json!({ "agent": agent }));
+    let agent_views: Vec<serde_json::Value> =
+        updated_agents.iter().map(persona::agent_to_json).collect();
+
+    for agent_json in &agent_views {
+        hub.emit("agent_updated", json!({ "agent": agent_json }));
     }
     hub.emit(
         "meeting_toggled",
         json!({
             "active": input.active,
             "summary": summary,
-            "agents": updated_agents,
+            "agents": agent_views,
         }),
     );
     hub.emit("log_added", json!({ "log": &log }));
@@ -397,51 +531,44 @@ pub async fn toggle_meeting(
         "ok": true,
         "meeting_active": input.active,
         "summary": summary,
-        "agents": updated_agents,
+        "agents": agent_views,
         "log": log,
     })))
 }
 
 pub async fn system_version(
+    Query(query): Query<VersionQuery>,
     hub: Inject<OfficeHub>,
     voffice: Section<VirtualOffice>,
 ) -> Json<serde_json::Value> {
+    if query.force == Some(true) {
+        hub.clear_release_cache().await;
+    }
+
     if let Some(cached) = hub.cached_release().await {
-        let update_available = is_newer_version(CURRENT_VERSION, &cached.latest_version);
+        let update_available = updater::is_newer_version(CURRENT_VERSION, &cached.latest_version);
         return Json(json!({
             "ok": true,
             "current_version": CURRENT_VERSION,
             "latest_version": cached.latest_version,
             "update_available": update_available,
+            "can_self_update": true,
             "release_url": cached.release_url,
             "github_repo": voffice.github_repo,
         }));
     }
 
-    let api_url = format!(
-        "https://api.github.com/repos/{}/releases/latest",
-        voffice.github_repo.trim()
-    );
-
-    if let Ok(resp) = client::get(&api_url)
-        .header("user-agent", "ai-virtual-office-updater")
-        .timeout(3.seconds())
-        .await
-        && resp.successful()
-        && let Ok(payload) = resp.json::<serde_json::Value>()
-        && let Some(tag) = payload["tag_name"].as_str()
-    {
-        let url = payload["html_url"]
-            .as_str()
-            .unwrap_or("https://github.com/zieru/muse-virtual-office/releases")
-            .to_owned();
-        let cached = hub.set_cached_release(tag.to_owned(), url).await;
-        let update_available = is_newer_version(CURRENT_VERSION, &cached.latest_version);
+    if let Ok(rel) = updater::fetch_latest_release(&voffice.github_repo).await {
+        let cached = hub
+            .set_cached_release(rel.tag_name.clone(), rel.html_url.clone())
+            .await;
+        let update_available = updater::is_newer_version(CURRENT_VERSION, &cached.latest_version);
         return Json(json!({
             "ok": true,
             "current_version": CURRENT_VERSION,
             "latest_version": cached.latest_version,
             "update_available": update_available,
+            "can_self_update": true,
             "release_url": cached.release_url,
             "github_repo": voffice.github_repo,
         }));
@@ -452,28 +579,85 @@ pub async fn system_version(
         "current_version": CURRENT_VERSION,
         "latest_version": CURRENT_VERSION,
         "update_available": false,
+        "can_self_update": true,
         "release_url": format!("https://github.com/{}/releases", voffice.github_repo),
         "github_repo": voffice.github_repo,
     }))
 }
 
-pub async fn demote_other_managers(except_slug: &str) -> laravel::Result<()> {
+pub async fn trigger_update(
+    hub: Inject<OfficeHub>,
+    voffice: Section<VirtualOffice>,
+) -> Response {
+    if !hub.try_begin_update() {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "ok": false,
+                "error": "Proses update sedang berjalan."
+            })),
+        )
+            .into_response();
+    }
+
+    let result = updater::perform_self_update(&voffice.github_repo).await;
+    match result {
+        Ok(UpdateOutcome::AlreadyUpToDate { current, latest }) => {
+            hub.end_update();
+            Json(json!({
+                "ok": true,
+                "updated": false,
+                "current_version": current,
+                "latest_version": latest,
+                "message": "Sudah menjalankan versi terbaru."
+            }))
+            .into_response()
+        }
+        Ok(UpdateOutcome::Updated { from, to, release_url }) => {
+            hub.clear_release_cache().await;
+            hub.emit(
+                "system_updating",
+                json!({
+                    "from": &from,
+                    "to": &to,
+                    "release_url": &release_url,
+                }),
+            );
+            updater::schedule_in_place_restart();
+            Json(json!({
+                "ok": true,
+                "updated": true,
+                "restarting": true,
+                "from": from,
+                "to": to,
+                "release_url": release_url,
+                "message": "Update berhasil diunduh & dimigrasi. Server sedang restart otomatis..."
+            }))
+            .into_response()
+        }
+        Err(err) => {
+            hub.end_update();
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({
+                    "ok": false,
+                    "error": err,
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn demote_other_managers(except_slug: &str, hub: &OfficeHub) -> laravel::Result<()> {
     let existing = Agent::query()
         .filter(Agent::is_manager.eq(true) & Agent::slug.ne(except_slug))
         .get()
         .await?;
     for mut other in existing {
         update!(other { is_manager: false }).await?;
+        let json = persona::agent_to_json(&other);
+        hub.emit("agent_updated", json!({ "agent": json }));
     }
     Ok(())
-}
-
-fn is_newer_version(current: &str, latest: &str) -> bool {
-    let parse = |s: &str| -> Vec<u64> {
-        s.trim_start_matches('v')
-            .split('.')
-            .filter_map(|p| p.parse::<u64>().ok())
-            .collect()
-    };
-    parse(latest) > parse(current)
 }

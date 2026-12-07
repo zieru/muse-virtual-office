@@ -17,6 +17,8 @@ pub struct Agent {
     pub is_manager: bool,
     #[default]
     pub avatar_color: String,
+    #[default]
+    pub jobdescs: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

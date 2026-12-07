@@ -27,6 +27,7 @@ pub struct OfficeHub {
     agent_heartbeats_ms: Mutex<HashMap<String, i64>>,
     reply_waiters: Mutex<HashMap<i64, Arc<Notify>>>,
     release_cache: RwLock<Option<ReleaseInfo>>,
+    updating: AtomicBool,
 }
 
 impl Default for OfficeHub {
@@ -45,6 +46,7 @@ impl OfficeHub {
             agent_heartbeats_ms: Mutex::new(HashMap::new()),
             reply_waiters: Mutex::new(HashMap::new()),
             release_cache: RwLock::new(None),
+            updating: AtomicBool::new(false),
         }
     }
 
@@ -140,6 +142,20 @@ impl OfficeHub {
         };
         *self.release_cache.write().await = Some(info.clone());
         info
+    }
+
+    pub async fn clear_release_cache(&self) {
+        *self.release_cache.write().await = None;
+    }
+
+    pub fn try_begin_update(&self) -> bool {
+        self.updating
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    pub fn end_update(&self) {
+        self.updating.store(false, Ordering::SeqCst);
     }
 }
 

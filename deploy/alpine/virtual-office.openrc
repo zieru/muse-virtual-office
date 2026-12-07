@@ -1,7 +1,7 @@
 #!/sbin/openrc-run
 
-name="muse-virtual-office"
-description="Muse Virtual Office (Laravel Rust + WebGL)"
+name="virtual-office"
+description="AI Virtual Office (Laravel Rust)"
 
 command="/opt/virtual-office/muse-virtual-office"
 command_args=""

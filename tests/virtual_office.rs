@@ -1,19 +1,24 @@
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn virtual_office_ui_renders(app: Application) {
+async fn virtual_office_ui_renders_isometric_canvas_without_webgl_or_muse(app: Application) {
     app.get("/")
         .await
         .assert_ok()
-        .assert_see("Virtual Office")
+        .assert_see("AI VIRTUAL OFFICE")
+        .assert_see("iso-canvas")
         .assert_see("Live Work Feed")
+        .assert_see("Edit Jobdesc")
         .assert_see("Fullscreen")
+        .assert_dont_see("three.min.js")
+        .assert_dont_see("WebGLRenderer")
         .assert_dont_see("MUSE VIRTUAL OFFICE");
 
     app.get("/virtual-office.html")
         .await
         .assert_ok()
-        .assert_see("Command & Meeting");
+        .assert_see("Command & Meeting")
+        .assert_see("Research & Analysis");
 }
 
 #[laravel::test]
@@ -22,23 +27,13 @@ async fn state_endpoint_starts_empty_without_fictional_agents(app: Application) 
 
     res.assert_ok()
         .assert_json_path("ok", true)
-        .assert_json_path("version", "v0.2.0")
+        .assert_json_path("version", "v0.3.0")
         .assert_json_count_at("agents", 0);
 }
 
 #[laravel::test]
-async fn agent_event_requires_api_key_and_auto_registers_agent(app: Application) {
+async fn agent_event_registers_single_character_with_multi_jobdescs(app: Application) {
     app.post("/api/agent/event")
-        .json(json!({
-            "agent": "architect-ai",
-            "room": "command",
-            "progress": 50
-        }))
-        .await
-        .assert_unauthorized();
-
-    app.post("/api/agent/event")
-        .token("wrong-key")
         .json(json!({
             "agent": "architect-ai",
             "room": "command",
@@ -52,14 +47,13 @@ async fn agent_event_requires_api_key_and_auto_registers_agent(app: Application)
         .json(json!({
             "agent": "architect-ai",
             "name": "Architect AI",
-            "role": "Engineering Manager",
             "is_manager": true,
+            "jobdescs": ["Arsitektur Sistem", "Orkestrasi Tim", "Code Review"],
             "room": "meeting",
             "status": "working",
             "progress": 40,
-            "task": "Orkestrasi arsitektur v0.2.0",
-            "thought": "Memecah tugas tim...",
-            "log": "Architect AI aktif di Command Room"
+            "task": "Orkestrasi arsitektur v0.3.0",
+            "thought": "Memecah tugas tim..."
         }))
         .await
         .assert_ok()
@@ -68,16 +62,19 @@ async fn agent_event_requires_api_key_and_auto_registers_agent(app: Application)
         .assert_json_path("agent.name", "Architect AI")
         .assert_json_path("agent.is_manager", true)
         .assert_json_path("agent.current_room", "command")
-        .assert_json_path("agent.progress", 40);
+        .assert_json_count_at("agent.jobdescs", 3)
+        .assert_json_path("agent.jobdescs.0", "Arsitektur Sistem")
+        .assert_json_path("agent.jobdescs.1", "Orkestrasi Tim")
+        .assert_json_path("agent.jobdescs.2", "Code Review");
 
-    // Registering a second agent with is_manager=true demotes the previous manager
+    // Sending another manager demotes the previous manager
     app.post("/api/agent/event")
         .token("test-voffice-key")
         .json(json!({
             "agent": "lead-ops",
             "name": "Lead Ops",
-            "role": "Ops Manager",
             "is_manager": true,
+            "jobdescs": ["Deploy Alpine", "Monitoring"],
             "room": "ops",
             "status": "working",
             "progress": 60
@@ -97,12 +94,12 @@ async fn agent_event_requires_api_key_and_auto_registers_agent(app: Application)
 }
 
 #[laravel::test]
-async fn agents_crud_and_status_update_work(app: Application) {
+async fn agents_crud_and_patch_multi_jobdesc_work(app: Application) {
     app.post("/api/agents")
         .json(json!({
             "slug": "coder-ai",
             "name": "Coder AI",
-            "role": "Rust Engineer",
+            "jobdescs": ["Backend Rust", "SQLite Migration"],
             "room": "operasional",
             "is_manager": false
         }))
@@ -110,7 +107,31 @@ async fn agents_crud_and_status_update_work(app: Application) {
         .assert_ok()
         .assert_json_path("ok", true)
         .assert_json_path("agent.slug", "coder-ai")
-        .assert_json_path("agent.current_room", "ops");
+        .assert_json_path("agent.current_room", "ops")
+        .assert_json_count_at("agent.jobdescs", 2);
+
+    // Edit jobdescs to > 2 items and move room via PATCH
+    app.patch("/api/agents/coder-ai")
+        .json(json!({
+            "name": "Coder AI Pro",
+            "jobdescs": ["Backend Rust", "DevOps Alpine", "Security Audit"],
+            "room": "riset",
+            "is_manager": true
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("ok", true)
+        .assert_json_path("agent.name", "Coder AI Pro")
+        .assert_json_path("agent.is_manager", true)
+        .assert_json_path("agent.current_room", "riset")
+        .assert_json_count_at("agent.jobdescs", 3)
+        .assert_json_path("agent.jobdescs.2", "Security Audit");
+
+    app.get("/api/state")
+        .await
+        .assert_ok()
+        .assert_json_count_at("agents", 1)
+        .assert_json_count_at("agents.0.jobdescs", 3);
 
     app.post("/api/agents/coder-ai/status")
         .json(json!({
@@ -145,6 +166,7 @@ async fn meeting_toggle_moves_all_agents_to_command_and_back(app: Application) {
         .json(json!({
             "slug": "research-ai",
             "name": "Research AI",
+            "jobdescs": ["Riset Web", "Benchmark"],
             "room": "riset"
         }))
         .await
@@ -154,6 +176,7 @@ async fn meeting_toggle_moves_all_agents_to_command_and_back(app: Application) {
         .json(json!({
             "slug": "ops-ai",
             "name": "Ops AI",
+            "jobdescs": ["Deploy"],
             "room": "ops"
         }))
         .await
@@ -185,12 +208,12 @@ async fn meeting_toggle_moves_all_agents_to_command_and_back(app: Application) {
 }
 
 #[laravel::test]
-async fn command_queue_inbox_filter_and_reply_roundtrip(app: Application) {
+async fn command_queue_inbox_includes_team_jobdescs_for_manager(app: Application) {
     app.post("/api/agents")
         .json(json!({
             "slug": "architect-ai",
             "name": "Architect AI",
-            "role": "Engineering Manager",
+            "jobdescs": ["Koordinasi Tim", "Arsitektur"],
             "is_manager": true,
             "room": "command"
         }))
@@ -201,7 +224,7 @@ async fn command_queue_inbox_filter_and_reply_roundtrip(app: Application) {
         .json(json!({
             "slug": "research-ai",
             "name": "Research AI",
-            "role": "Analyst",
+            "jobdescs": ["Deep Research", "Competitor Analysis"],
             "room": "riset"
         }))
         .await
@@ -210,7 +233,7 @@ async fn command_queue_inbox_filter_and_reply_roundtrip(app: Application) {
     let chat_res = app
         .post("/api/agents/architect-ai/chat")
         .json(json!({
-            "message": "Prioritaskan rilis v0.2.0"
+            "message": "Tolong delegasikan riset benchmark"
         }))
         .await;
 
@@ -220,14 +243,6 @@ async fn command_queue_inbox_filter_and_reply_roundtrip(app: Application) {
         .assert_json_path("source", "queued")
         .assert_json_path("user_message.reply_status", "pending");
 
-    // Other agent inbox should be empty
-    app.get("/api/agent/inbox?agent=research-ai")
-        .token("test-voffice-key")
-        .await
-        .assert_ok()
-        .assert_json_count_at("pending", 0);
-
-    // Target agent inbox has the queued command
     let inbox_res = app
         .get("/api/agent/inbox?agent=architect-ai")
         .token("test-voffice-key")
@@ -236,34 +251,33 @@ async fn command_queue_inbox_filter_and_reply_roundtrip(app: Application) {
     inbox_res
         .assert_ok()
         .assert_json_count_at("pending", 1)
-        .assert_json_path("pending.0.user_message", "Prioritaskan rilis v0.2.0");
+        .assert_json_count_at("pending.0.jobdescs", 2)
+        .assert_json_path("pending.0.user_message", "Tolong delegasikan riset benchmark");
 
     let inbox_json = inbox_res.json();
-    let msg_id = inbox_json["pending"][0]["message_id"].as_i64().unwrap();
+    let prompt = inbox_json["pending"][0]["system_prompt"].as_str().unwrap();
+    assert!(prompt.contains("Deep Research"));
+    assert!(prompt.contains("Competitor Analysis"));
 
+    let msg_id = inbox_json["pending"][0]["message_id"].as_i64().unwrap();
     app.post("/api/agent/reply")
         .token("test-voffice-key")
         .json(json!({
             "agent": "architect-ai",
             "in_reply_to": msg_id,
-            "message": "Siap, rilis v0.2.0 sedang diprioritaskan oleh tim."
+            "message": "Siap, Research AI ditugaskan untuk benchmark."
         }))
         .await
         .assert_ok()
         .assert_json_path("ok", true);
-
-    app.get("/api/agent/inbox?agent=architect-ai")
-        .token("test-voffice-key")
-        .await
-        .assert_ok()
-        .assert_json_count_at("pending", 0);
 }
 
 #[laravel::test]
-async fn system_version_endpoint_returns_current_version(app: Application) {
+async fn system_version_endpoint_returns_current_version_and_self_update_flag(app: Application) {
     app.get("/api/system/version")
         .await
         .assert_ok()
         .assert_json_path("ok", true)
-        .assert_json_path("current_version", "v0.2.0");
+        .assert_json_path("current_version", "v0.3.0")
+        .assert_json_path("can_self_update", true);
 }

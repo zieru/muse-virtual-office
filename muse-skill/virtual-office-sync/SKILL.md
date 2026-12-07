@@ -1,11 +1,11 @@
 ---
 name: virtual-office-sync
-description: Sinkronkan identitas agent AI Anda sendiri, pergerakan ruangan, status tugas, progres (%), Live Work Feed, dan command/chat dari Virtual Office melalui HTTPS publik.
+description: Sinkronkan identitas agent AI Anda sendiri (1 AI = 1 Karakter), multi-jobdesc, pergerakan ruangan isometrik 2.5D, Live Work Feed, dan command/chat dari Virtual Office melalui HTTPS publik.
 ---
 
-# Virtual Office Sync (Multi-Agent Skill v0.2.0)
+# Virtual Office Sync (Multi-Agent Skill v0.3.0)
 
-Gunakan skill ini pada setiap **AI Agent** (misalnya 1 Manager Agent + beberapa Worker Agent) agar agent mendaftarkan **identitasnya sendiri** secara dinamis ke Virtual Office, melaporkan aktivitas kerja secara *real-time* ke Live Work Feed, dan menerima command langsung dari panel Command & Chat.
+Gunakan skill ini pada setiap **AI Agent** (`1 AI = 1 Karakter`, tanpa karakter fiktif) agar agent mendaftarkan identitasnya sendiri, **lebih dari 1 jobdesc**, serta progres & log pekerjaannya ke Virtual Office 2.5D secara *real-time*.
 
 ---
 
@@ -17,12 +17,13 @@ Setiap agent cukup mengatur environment miliknya sendiri:
 export VOFFICE_URL="https://voffice.example.com"
 export VOFFICE_API_KEY="voffice-secret-change-me"
 
-# Identitas unik agent (dikirim otomatis ke Virtual Office)
+# Identitas unik agent (1 AI = 1 Karakter)
 export VOFFICE_AGENT_ID="architect-ai"
 export VOFFICE_AGENT_NAME="Architect AI"
 export VOFFICE_AGENT_ROLE="Engineering Manager"
+export VOFFICE_AGENT_JOBDESCS="Arsitektur Sistem,Orkestrasi Tim AI,Code Review"
 export VOFFICE_IS_MANAGER="true"          # Set "true" hanya untuk 1 Manager utama, lainnya "false"
-export VOFFICE_AGENT_COLOR="#f59e0b"      # Opsional: warna avatar hex
+export VOFFICE_AGENT_COLOR="#f59e0b"      # Warna jas karakter hex
 ```
 
 Opsional (untuk `voffice-bridge.py` jika ingin balasan command diteruskan ke OpenAI-compatible gateway):
@@ -47,16 +48,16 @@ export AGENT_LLM_API_KEY=""
 
 ---
 
-## 3. Mengirim Event Registrasi & Pergerakan (Fail-Safe Non-Blocking)
+## 3. Mengirim Event Registrasi, Multi-Jobdesc & Pergerakan
 
-Gunakan `scripts/voffice-event.sh` (timeout maks 3 detik agar pekerjaan utama agent tidak pernah terhambat):
+Gunakan `scripts/voffice-event.sh` (timeout maks 3 detik, non-blocking):
 
 ```bash
-# 1. Manager Agent melapor di Command & Meeting Room (otomatis terdaftar jika belum ada)
+# 1. Manager Agent melapor di Command & Meeting Room dengan 3 jobdesc sekaligus
 bash scripts/voffice-event.sh \
   --agent "$VOFFICE_AGENT_ID" \
   --name "$VOFFICE_AGENT_NAME" \
-  --role "$VOFFICE_AGENT_ROLE" \
+  --jobdescs "Arsitektur Sistem,Orkestrasi Tim,Code Review" \
   --manager "$VOFFICE_IS_MANAGER" \
   --room command \
   --status working \
@@ -65,52 +66,25 @@ bash scripts/voffice-event.sh \
   --thought "Orkestrasi task..." \
   --log "Manager menerima command dan membagi tugas ke worker."
 
-# 2. Worker Agent Riset melapor di Research & Analysis Room
+# 2. Worker Agent melapor di Ruang Riset dengan multi-jobdesc
 bash scripts/voffice-event.sh \
   --agent "researcher-ai" \
   --name "Researcher AI" \
-  --role "Deep Research Analyst" \
+  --jobdescs "Riset Web,Benchmark Performa,Analisis Tren" \
   --manager false \
   --room riset \
   --status working \
   --progress 50 \
   --task "Mengumpulkan referensi teknis & benchmark" \
-  --thought "Membaca dokumentasi..." \
-  --log "Menemukan 3 referensi arsitektur yang relevan."
-
-# 3. Worker Agent Engineering melapor di Engineering & Ops Room
-bash scripts/voffice-event.sh \
-  --agent "coder-ai" \
-  --name "Coder AI" \
-  --role "Backend & Infra Engineer" \
-  --manager false \
-  --room ops \
-  --status working \
-  --progress 85 \
-  --task "Implementasi patch dan jalankan test suite" \
-  --thought "Running cargo test..." \
-  --log "Semua unit & feature test lulus."
-
-# 4. Selesai -> kembali standby
-bash scripts/voffice-event.sh \
-  --agent "$VOFFICE_AGENT_ID" \
-  --room command \
-  --status idle \
-  --progress 100 \
-  --task "Task selesai, siap menerima command berikutnya" \
-  --thought "Standby"
+  --thought "Analisis benchmark..."
 ```
 
 ---
 
 ## 4. Menjalankan Command & Chat Bridge (Outbound per Agent)
 
-Jalankan `scripts/voffice-bridge.py` di masing-masing VM/container agent untuk melakukan polling inbox milik agent tersebut (`GET /api/agent/inbox?agent=$VOFFICE_AGENT_ID`) dan mengirim balasan ke `POST /api/agent/reply`:
+Jalankan `scripts/voffice-bridge.py` di masing-masing VM/container agent untuk polling inbox agent tersebut (`GET /api/agent/inbox?agent=$VOFFICE_AGENT_ID`) dan membalas command via `POST /api/agent/reply`:
 
 ```bash
-# Daemon polling terus-menerus untuk agent ini
 python3 scripts/voffice-bridge.py --agent "$VOFFICE_AGENT_ID"
-
-# Atau cek sekali jalan (mode cron / test)
-python3 scripts/voffice-bridge.py --agent "$VOFFICE_AGENT_ID" --once
 ```

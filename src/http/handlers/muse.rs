@@ -16,6 +16,7 @@ pub struct AgentEventInput {
     pub name: Option<String>,
     #[validate(max_length(160))]
     pub role: Option<String>,
+    pub jobdescs: Option<Vec<String>>,
     pub is_manager: Option<bool>,
     #[validate(max_length(24))]
     pub avatar_color: Option<String>,
@@ -59,8 +60,13 @@ pub async fn ingest_event(
     hub.touch_agent_heartbeat(&input.agent);
 
     if input.is_manager == Some(true) {
-        demote_other_managers(&input.agent).await?;
+        demote_other_managers(&input.agent, &hub).await?;
     }
+
+    let cleaned_jobdescs = input
+        .jobdescs
+        .as_ref()
+        .map(|list| persona::clean_jobdescs(list));
 
     let mut agent = match Agent::first_where(Agent::slug.eq(input.agent.as_str())).await? {
         Some(mut existing) => {
@@ -70,13 +76,23 @@ pub async fn ingest_event(
                 .as_deref()
                 .map(persona::normalize_room)
                 .unwrap_or_else(|| existing.current_room.clone());
+            let next_manager = input.is_manager.unwrap_or(existing.is_manager);
             let next_name = input.name.unwrap_or_else(|| existing.name.clone());
-            let next_role = input.role.unwrap_or_else(|| existing.role.clone());
+            let next_jobdescs_str = match &cleaned_jobdescs {
+                Some(list) => persona::encode_jobdescs(list),
+                None => existing.jobdescs.clone(),
+            };
+            let next_role = match input.role.filter(|r| !r.trim().is_empty()) {
+                Some(r) => r,
+                None => match &cleaned_jobdescs {
+                    Some(list) if !list.is_empty() => persona::role_from_jobdescs(list, next_manager),
+                    _ => existing.role.clone(),
+                },
+            };
             let next_status = input.status.unwrap_or_else(|| existing.status.clone());
             let next_task = input.task.unwrap_or_else(|| existing.current_task.clone());
             let next_progress = input.progress.unwrap_or(existing.progress).clamp(0, 100);
             let next_thought = input.thought.unwrap_or_else(|| next_task.clone());
-            let next_manager = input.is_manager.unwrap_or(existing.is_manager);
             let next_color = input
                 .avatar_color
                 .unwrap_or_else(|| existing.avatar_color.clone());
@@ -84,6 +100,7 @@ pub async fn ingest_event(
             update!(existing {
                 name: next_name,
                 role: next_role,
+                jobdescs: next_jobdescs_str,
                 current_room: to_room.clone(),
                 status: next_status.clone(),
                 current_task: next_task.clone(),
@@ -105,13 +122,19 @@ pub async fn ingest_event(
                 .map(persona::normalize_room)
                 .unwrap_or_else(|| default_room.to_owned());
             let name = input.name.unwrap_or_else(|| input.agent.clone());
-            let role = input.role.unwrap_or_else(|| {
-                if is_manager {
-                    "Manager / Koordinator".to_owned()
-                } else {
-                    "AI Worker Agent".to_owned()
-                }
+            let jobdesc_list = cleaned_jobdescs.unwrap_or_else(|| {
+                input
+                    .role
+                    .as_deref()
+                    .filter(|r| !r.trim().is_empty())
+                    .map(|r| vec![r.trim().to_owned()])
+                    .unwrap_or_default()
             });
+            let jobdescs_str = persona::encode_jobdescs(&jobdesc_list);
+            let role = input
+                .role
+                .filter(|r| !r.trim().is_empty())
+                .unwrap_or_else(|| persona::role_from_jobdescs(&jobdesc_list, is_manager));
             let status = input.status.unwrap_or_else(|| "working".to_owned());
             let task = input
                 .task
@@ -126,6 +149,7 @@ pub async fn ingest_event(
                 slug: input.agent.clone(),
                 name,
                 role,
+                jobdescs: jobdescs_str,
                 home_room: to_room.clone(),
                 current_room: to_room.clone(),
                 status,
@@ -165,12 +189,13 @@ pub async fn ingest_event(
     })
     .await?;
 
-    hub.emit("agent_updated", json!({ "agent": &*agent }));
+    let agent_json = persona::agent_to_json(agent);
+    hub.emit("agent_updated", json!({ "agent": &agent_json }));
     hub.emit("log_added", json!({ "log": &log }));
 
     Ok(Json(json!({
         "ok": true,
-        "agent": agent,
+        "agent": agent_json,
         "log": log,
     })))
 }
@@ -229,6 +254,7 @@ pub async fn poll_inbox(
             "agent": agent.slug,
             "agent_name": agent.name,
             "agent_role": agent.role,
+            "jobdescs": persona::parse_jobdescs(&agent.jobdescs),
             "is_manager": agent.is_manager,
             "current_room": agent.current_room,
             "status": agent.status,
