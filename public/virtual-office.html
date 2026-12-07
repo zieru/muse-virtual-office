@@ -1,0 +1,2453 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Muse Virtual Office — 3D Isometric Control Center</title>
+  <style>
+    :root {
+      --bg-deep: #070b14;
+      --bg-panel: rgba(15, 23, 42, 0.84);
+      --bg-card: rgba(30, 41, 59, 0.62);
+      --border: rgba(148, 163, 184, 0.18);
+      --border-bright: rgba(56, 189, 248, 0.45);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-cyan: #22d3ee;
+      --green: #22c55e;
+      --amber: #eab308;
+      --red: #ef4444;
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 25% 20%, #172036 0%, #090e1a 60%, #050811 100%);
+      color: var(--text-main);
+      font-family: var(--font);
+      font-size: 13px;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top Header */
+    .topbar {
+      height: 60px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 18px;
+      background: rgba(10, 15, 29, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      z-index: 30;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1, #22d3ee);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      box-shadow: 0 0 18px rgba(99, 102, 241, 0.45);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      background: rgba(20, 83, 45, 0.38);
+      color: #86efac;
+      white-space: nowrap;
+    }
+
+    .live-pill.offline {
+      border-color: rgba(234, 179, 8, 0.35);
+      background: rgba(113, 63, 18, 0.35);
+      color: #fde047;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: pulse 1.8s infinite;
+    }
+
+    .live-pill.offline .pulse-dot {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    .agent-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+    }
+
+    .agent-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.55);
+      color: var(--text-main);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .agent-chip:hover {
+      border-color: var(--border-bright);
+      background: rgba(30, 41, 59, 0.9);
+    }
+
+    .agent-chip.active {
+      border-color: var(--accent-cyan);
+      background: rgba(34, 211, 238, 0.14);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.22);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .status-dot.working { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .status-dot.idle { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .status-dot.need_approval { background: var(--red); box-shadow: 0 0 10px var(--red); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .btn-ghost {
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.55);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: 0.16s ease;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-main);
+      border-color: rgba(148, 163, 184, 0.45);
+    }
+
+    .btn-meeting {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 15px;
+      border: 1px solid rgba(129, 140, 248, 0.55);
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 0 22px rgba(99, 102, 241, 0.45);
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .btn-meeting:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 28px rgba(99, 102, 241, 0.68);
+    }
+
+    .btn-meeting.active {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: rgba(34, 211, 238, 0.7);
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.45);
+    }
+
+    /* Main Split */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+    }
+
+    .stage-wrap {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 45% 45%, #152038 0%, #080d1a 75%);
+    }
+
+    #office-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #office-canvas:active {
+      cursor: grabbing;
+    }
+
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    /* Projected Room Labels */
+    .room-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      backdrop-filter: blur(6px);
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+    }
+
+    /* Projected Speech Bubbles */
+    .agent-bubble {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: opacity 0.15s ease;
+    }
+
+    .bubble-card {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 225px;
+      padding: 6px 10px;
+      border-radius: 11px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      box-shadow: 0 8px 24px rgba(2, 6, 23, 0.65);
+      backdrop-filter: blur(8px);
+    }
+
+    .agent-bubble.selected .bubble-card {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+    }
+
+    .bubble-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .bubble-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.2;
+    }
+
+    .bubble-thought {
+      font-size: 10.5px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 175px;
+    }
+
+    .bubble-tail {
+      width: 8px;
+      height: 8px;
+      background: rgba(15, 23, 42, 0.92);
+      border-right: 1px solid rgba(148, 163, 184, 0.3);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.3);
+      transform: translateY(-7px) rotate(45deg);
+    }
+
+    .agent-bubble.selected .bubble-tail {
+      border-color: var(--accent-cyan);
+    }
+
+    /* Stage HUD Badges */
+    .stage-hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .hud-tag {
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 11px;
+      backdrop-filter: blur(8px);
+    }
+
+    .stage-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 11px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    /* Meeting Summary Floating Card */
+    .meeting-banner {
+      position: absolute;
+      left: 16px;
+      bottom: 48px;
+      width: min(460px, calc(100% - 32px));
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(99, 102, 241, 0.55);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: 0 18px 42px rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(14px);
+      z-index: 22;
+      display: none;
+    }
+
+    .meeting-banner.visible {
+      display: block;
+      animation: slideUp 0.22s ease;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .meeting-banner-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .meeting-banner-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #a5b4fc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .meeting-banner-body {
+      font-size: 12px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      white-space: pre-line;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    /* Right Sidebar */
+    .sidebar {
+      width: 390px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      z-index: 25;
+      min-height: 0;
+    }
+
+    .sidebar-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .agent-card {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .agent-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .agent-avatar-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      border: 2px solid rgba(34, 211, 238, 0.5);
+      flex-shrink: 0;
+    }
+
+    .agent-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .agent-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .agent-name {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .room-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+
+    .agent-role {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Status Toggles */
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .status-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.55);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .status-btn:hover { color: var(--text-main); }
+
+    .status-btn.active[data-status="working"] {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: var(--green);
+      color: #86efac;
+    }
+
+    .status-btn.active[data-status="idle"] {
+      background: rgba(234, 179, 8, 0.2);
+      border-color: var(--amber);
+      color: #fde047;
+    }
+
+    .status-btn.active[data-status="need_approval"] {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: var(--red);
+      color: #fca5a5;
+    }
+
+    /* Quick Room Mover */
+    .room-mover {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .room-mover-label {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .room-btn {
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-muted);
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+
+    .room-btn.active, .room-btn:hover {
+      border-color: var(--accent-cyan);
+      color: #e0f2fe;
+    }
+
+    /* Progress Bar */
+    .task-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .task-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+    }
+
+    .task-title {
+      color: #e2e8f0;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .task-pct {
+      color: var(--accent-cyan);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .progress-track {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #6366f1, #22d3ee);
+      transition: width 0.35s ease;
+    }
+
+    /* Activity Logs */
+    .logs-section {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      max-height: 155px;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logs-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .log-item {
+      display: flex;
+      gap: 8px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: #cbd5e1;
+    }
+
+    .log-bullet {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+
+    .log-time {
+      color: var(--text-muted);
+      font-size: 10px;
+      display: block;
+    }
+
+    /* Live Chat */
+    .chat-section {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 16px 14px;
+    }
+
+    .chat-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding-right: 4px;
+      margin-bottom: 8px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 88%;
+    }
+
+    .msg-row.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .msg-row.agent {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .msg-meta {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .msg-bubble {
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg-row.user .msg-bubble {
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg-row.agent .msg-bubble {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+      border-bottom-left-radius: 4px;
+    }
+
+    .quick-prompts {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+
+    .prompt-chip {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.65);
+      color: #cbd5e1;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+
+    .prompt-chip:hover {
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+
+    .chat-form {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .chat-input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.92);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .chat-input:focus {
+      border-color: var(--accent-cyan);
+    }
+
+    .chat-send {
+      padding: 0 14px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #06b6d4, #6366f1);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .chat-send:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .typing-note {
+      font-size: 11px;
+      color: var(--accent-cyan);
+      margin-bottom: 6px;
+      min-height: 15px;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { flex-direction: column; }
+      .stage-wrap { height: 52%; }
+      .sidebar { width: 100%; height: 48%; border-left: none; border-top: 1px solid var(--border); }
+      .agent-chips { display: none; }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo">M</div>
+        <div class="brand-title">MUSE VIRTUAL OFFICE</div>
+        <div id="conn-pill" class="live-pill offline">
+          <span class="pulse-dot"></span>
+          <span id="conn-text">Menghubungkan...</span>
+        </div>
+      </div>
+
+      <div id="agent-chips" class="agent-chips"></div>
+
+      <div class="header-actions">
+        <button id="btn-reset-cam" class="btn-ghost" type="button">Reset Kamera</button>
+        <button id="btn-meeting" class="btn-meeting" type="button">
+          <span>Panggil Meeting</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-wrap" id="stage-wrap">
+        <canvas id="office-canvas"></canvas>
+
+        <div class="stage-hud-top">
+          <span id="renderer-badge" class="hud-tag">Engine: Memuat...</span>
+          <span id="bridge-badge" class="hud-tag">Muse Bridge: Standby</span>
+        </div>
+
+        <div class="overlay-layer" id="overlay-layer"></div>
+
+        <div id="meeting-banner" class="meeting-banner">
+          <div class="meeting-banner-head">
+            <div class="meeting-banner-title">Ringkasan Koordinasi — Ruang Meeting</div>
+            <button id="btn-close-meeting-banner" class="btn-ghost" type="button" style="padding:3px 8px;font-size:11px;">Tutup</button>
+          </div>
+          <div id="meeting-banner-body" class="meeting-banner-body"></div>
+        </div>
+
+        <div class="stage-hint">
+          Drag: Putar 3D &bull; Klik Kanan/Shift+Drag: Geser &bull; Scroll: Zoom &bull; Klik Avatar: Buka Chat
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="sidebar-legend">
+          <span class="legend-item"><span class="status-dot working"></span> Working</span>
+          <span class="legend-item"><span class="status-dot idle"></span> Idle</span>
+          <span class="legend-item"><span class="status-dot need_approval"></span> Need Approval</span>
+        </div>
+
+        <div class="agent-card">
+          <div class="agent-header">
+            <div id="sb-avatar" class="agent-avatar-badge" style="background:#0ea5e9;">B</div>
+            <div class="agent-meta">
+              <div class="agent-name-row">
+                <div id="sb-name" class="agent-name">Bima</div>
+                <span id="sb-room-pill" class="room-pill">Ruang Business Development</span>
+              </div>
+              <div id="sb-role" class="agent-role">Bounty Hunter (make.fun)</div>
+            </div>
+          </div>
+
+          <div class="status-grid" id="status-grid">
+            <button class="status-btn" data-status="working" type="button">Working</button>
+            <button class="status-btn" data-status="idle" type="button">Idle</button>
+            <button class="status-btn" data-status="need_approval" type="button">Need Approval</button>
+          </div>
+
+          <div class="room-mover" id="room-mover">
+            <span class="room-mover-label">Pindah:</span>
+            <button class="room-btn" data-room="riset" type="button">Riset</button>
+            <button class="room-btn" data-room="bizdev" type="button">BizDev</button>
+            <button class="room-btn" data-room="meeting" type="button">Meeting</button>
+            <button class="room-btn" data-room="operasional" type="button">Operasional</button>
+          </div>
+
+          <div class="task-box">
+            <div class="task-top">
+              <span id="sb-task" class="task-title">Hunting &amp; menyusun proposal bounty make.fun</span>
+              <span id="sb-progress-pct" class="task-pct">75%</span>
+            </div>
+            <div class="progress-track">
+              <div id="sb-progress-fill" class="progress-fill" style="width:75%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="logs-section">
+          <div class="section-title">
+            <span>Log Aktivitas Terbaru</span>
+            <span id="logs-count" style="font-weight:500;">0 log</span>
+          </div>
+          <div id="logs-list" class="logs-list"></div>
+        </div>
+
+        <div class="chat-section">
+          <div class="section-title">
+            <span id="chat-header-title">Live Chat — Bima</span>
+            <span id="chat-mode-tag" style="font-weight:500;color:#22d3ee;">Sync Siap</span>
+          </div>
+          <div id="chat-messages" class="chat-messages"></div>
+          <div id="typing-note" class="typing-note"></div>
+          <div id="quick-prompts" class="quick-prompts"></div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" class="chat-input" type="text" placeholder="Kirim pesan ke Bima..." autocomplete="off" />
+            <button id="chat-send" class="chat-send" type="submit">Kirim</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module">
+    const ROOM_LABELS = {
+      riset: 'Ruang Riset',
+      bizdev: 'Ruang Business Development',
+      meeting: 'Ruang Meeting',
+      operasional: 'Ruang Operasional',
+    };
+
+    const STATUS_COLORS = {
+      working: '#22c55e',
+      idle: '#eab308',
+      need_approval: '#ef4444',
+    };
+
+    const AGENT_THEMES = {
+      rina: {
+        short: 'R',
+        color: '#8b5cf6',
+        hair: '#4c1d95',
+        suit: '#7c3aed',
+        skin: '#f8d5c2',
+        prompts: ['Update riset tren AI?', 'Kompetitor mana yang menonjol?', 'Siapkan ringkasan buat Bima'],
+      },
+      bima: {
+        short: 'B',
+        color: '#0ea5e9',
+        hair: '#0f172a',
+        suit: '#0284c7',
+        skin: '#eab696',
+        prompts: ['Update progres bounty make.fun?', 'Strategi pitch selanjutnya?', 'Ada blocker atau butuh approval?'],
+      },
+      muse: {
+        short: 'M',
+        color: '#a855f7',
+        hair: '#312e81',
+        suit: '#6366f1',
+        skin: '#f3d2c1',
+        prompts: ['Rekap status seluruh tim', 'Pindah ke Ruang Operasional', 'Rekomendasi prioritas hari ini?'],
+      },
+    };
+
+    // World Coordinates (Isometric 4-room floorplan around central corridor (0,0))
+    const ROOM_SPOTS = {
+      riset: { door: { x: -2.2, z: -2.0 }, desk: { x: -6.8, z: -5.4 }, yaw: Math.PI },
+      bizdev: { door: { x: 2.2, z: -2.0 }, desk: { x: 6.8, z: -5.4 }, yaw: Math.PI },
+      meeting: { door: { x: -2.2, z: 2.0 }, desk: { x: -8.9, z: 6.2 }, yaw: Math.PI * 0.45 },
+      operasional: { door: { x: 2.2, z: 2.0 }, desk: { x: 5.5, z: 5.5 }, yaw: 0 },
+    };
+
+    const MEETING_SEATS = {
+      rina: { x: -5.5, z: 4.5, yaw: Math.PI * 0.8 },
+      bima: { x: -4.4, z: 6.4, yaw: Math.PI * 0.5 },
+      muse: { x: -9.1, z: 6.4, yaw: -Math.PI * 0.5 },
+    };
+
+    const DEFAULT_STATE = {
+      agents: [
+        {
+          slug: 'rina',
+          name: 'Rina',
+          role: 'Riset & Tren',
+          home_room: 'riset',
+          current_room: 'riset',
+          status: 'working',
+          current_task: 'Analisis tren AI agent & sinyal pasar',
+          progress: 68,
+          thought_bubble: 'Riset tren AI...',
+        },
+        {
+          slug: 'bima',
+          name: 'Bima',
+          role: 'Bounty Hunter (make.fun)',
+          home_room: 'bizdev',
+          current_room: 'bizdev',
+          status: 'working',
+          current_task: 'Hunting & menyusun proposal bounty make.fun',
+          progress: 75,
+          thought_bubble: 'Hunting bounty make.fun',
+        },
+        {
+          slug: 'muse',
+          name: 'Manager Muse',
+          role: 'Koordinator Utama',
+          home_room: 'meeting',
+          current_room: 'meeting',
+          status: 'working',
+          current_task: 'Orkestrasi roadmap & sinkronisasi tim',
+          progress: 82,
+          thought_bubble: 'Koordinasi tim',
+        },
+      ],
+      logs: [
+        {
+          id: 1,
+          agent_slug: 'bima',
+          message: 'Bima memindai daftar bounty aktif di make.fun dan menyusun strategi pitch.',
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: 2,
+          agent_slug: 'rina',
+          message: 'Rina memetakan sinyal tren AI agent & peluang riset terbaru.',
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: 3,
+          agent_slug: 'muse',
+          message: 'Manager Muse membuka sesi sinkronisasi Virtual Office.',
+          created_at: new Date().toISOString(),
+        },
+      ],
+      chats: {
+        rina: [
+          { id: 1, agent_slug: 'rina', sender: 'agent', sender_name: 'Rina', message: 'Halo! Saya Rina di Ruang Riset. Saat ini lagi mengolah tren AI agent terbaru. Ada topik yang mau saya cek?', created_at: new Date().toISOString() },
+        ],
+        bima: [
+          { id: 2, agent_slug: 'bima', sender: 'agent', sender_name: 'Bima', message: 'Siap Bos! Saya Bima dari Ruang BizDev. Lagi ngulik shortlist bounty make.fun dengan potensi ROI paling tajam. Mau cek progres atau bahas strategi?', created_at: new Date().toISOString() },
+        ],
+        muse: [
+          { id: 3, agent_slug: 'muse', sender: 'agent', sender_name: 'Manager Muse', message: 'Halo! Manager Muse standby di Ruang Meeting untuk koordinasi tim atau panggil rapat kapan saja.', created_at: new Date().toISOString() },
+        ],
+      },
+      meeting_active: false,
+      meeting_summary: null,
+      muse_bridge_online: false,
+    };
+
+    const appState = {
+      agents: structuredClone(DEFAULT_STATE.agents),
+      logs: structuredClone(DEFAULT_STATE.logs),
+      chats: structuredClone(DEFAULT_STATE.chats),
+      selectedSlug: 'bima',
+      meetingActive: false,
+      meetingSummary: null,
+      backendOnline: false,
+      museBridgeOnline: false,
+      rendererMode: 'init',
+    };
+
+    const isFileMode = window.location.protocol === 'file:';
+    const API_BASE = isFileMode ? null : '';
+
+    // DOM refs
+    const canvas = document.getElementById('office-canvas');
+    const stageWrap = document.getElementById('stage-wrap');
+    const overlayLayer = document.getElementById('overlay-layer');
+    const connPill = document.getElementById('conn-pill');
+    const connText = document.getElementById('conn-text');
+    const rendererBadge = document.getElementById('renderer-badge');
+    const bridgeBadge = document.getElementById('bridge-badge');
+    const btnMeeting = document.getElementById('btn-meeting');
+    const btnResetCam = document.getElementById('btn-reset-cam');
+    const meetingBanner = document.getElementById('meeting-banner');
+    const meetingBannerBody = document.getElementById('meeting-banner-body');
+    const btnCloseMeetingBanner = document.getElementById('btn-close-meeting-banner');
+    const agentChipsEl = document.getElementById('agent-chips');
+    const sbAvatar = document.getElementById('sb-avatar');
+    const sbName = document.getElementById('sb-name');
+    const sbRole = document.getElementById('sb-role');
+    const sbRoomPill = document.getElementById('sb-room-pill');
+    const sbTask = document.getElementById('sb-task');
+    const sbProgressPct = document.getElementById('sb-progress-pct');
+    const sbProgressFill = document.getElementById('sb-progress-fill');
+    const logsListEl = document.getElementById('logs-list');
+    const logsCountEl = document.getElementById('logs-count');
+    const chatHeaderTitle = document.getElementById('chat-header-title');
+    const chatModeTag = document.getElementById('chat-mode-tag');
+    const chatMessagesEl = document.getElementById('chat-messages');
+    const typingNoteEl = document.getElementById('typing-note');
+    const quickPromptsEl = document.getElementById('quick-prompts');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatSendBtn = document.getElementById('chat-send');
+
+    function getAgent(slug) {
+      return appState.agents.find((a) => a.slug === slug);
+    }
+
+    function targetSpotFor(agent) {
+      if (appState.meetingActive && agent.current_room === 'meeting' && MEETING_SEATS[agent.slug]) {
+        return MEETING_SEATS[agent.slug];
+      }
+      const spot = ROOM_SPOTS[agent.current_room] || ROOM_SPOTS.meeting;
+      if (agent.current_room === 'meeting') {
+        return MEETING_SEATS[agent.slug] || { ...spot.desk, yaw: spot.yaw };
+      }
+      return { ...spot.desk, yaw: spot.yaw };
+    }
+
+    // Scene Adapter (populated by Three.js 3D or Canvas2D fallback)
+    let sceneBridge = {
+      syncAgents: () => {},
+      selectAgent: () => {},
+      resetCamera: () => {},
+    };
+
+    // UI Rendering Functions
+    function renderTopbar() {
+      if (appState.backendOnline) {
+        connPill.classList.remove('offline');
+        connText.textContent = 'ONLINE • Laravel Rust';
+      } else {
+        connPill.classList.add('offline');
+        connText.textContent = isFileMode ? 'OFFLINE DEMO (file://)' : 'OFFLINE FALLBACK';
+      }
+
+      bridgeBadge.textContent = appState.museBridgeOnline
+        ? 'Muse Bridge: Aktif (Live)'
+        : 'Muse Bridge: Persona Auto';
+
+      btnMeeting.classList.toggle('active', appState.meetingActive);
+      btnMeeting.querySelector('span').textContent = appState.meetingActive
+        ? 'Akhiri Meeting'
+        : 'Panggil Meeting';
+
+      agentChipsEl.innerHTML = appState.agents
+        .map((agent) => {
+          const active = agent.slug === appState.selectedSlug ? 'active' : '';
+          return `
+            <button type="button" class="agent-chip ${active}" data-agent-chip="${agent.slug}">
+              <span class="status-dot ${agent.status}"></span>
+              <span>${escapeHtml(agent.name)}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      agentChipsEl.querySelectorAll('[data-agent-chip]').forEach((btn) => {
+        btn.addEventListener('click', () => selectAgent(btn.dataset.agentChip));
+      });
+    }
+
+    function renderSidebar() {
+      const agent = getAgent(appState.selectedSlug) || appState.agents[0];
+      if (!agent) return;
+      const theme = AGENT_THEMES[agent.slug] || AGENT_THEMES.bima;
+
+      sbAvatar.textContent = theme.short;
+      sbAvatar.style.background = theme.color;
+      sbName.textContent = agent.name;
+      sbRole.textContent = agent.role;
+      sbRoomPill.textContent = ROOM_LABELS[agent.current_room] || agent.current_room;
+      sbTask.textContent = agent.current_task;
+      sbProgressPct.textContent = `${agent.progress}%`;
+      sbProgressFill.style.width = `${agent.progress}%`;
+
+      document.querySelectorAll('#status-grid .status-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.status === agent.status);
+      });
+      document.querySelectorAll('#room-mover .room-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.room === agent.current_room);
+      });
+
+      chatHeaderTitle.textContent = `Live Chat — ${agent.name}`;
+      chatInput.placeholder = `Kirim pesan ke ${agent.name}...`;
+      chatModeTag.textContent = appState.museBridgeOnline
+        ? 'Live Muse VM'
+        : appState.backendOnline
+          ? 'Backend Persona'
+          : 'Offline Persona';
+
+      quickPromptsEl.innerHTML = (theme.prompts || [])
+        .map((p) => `<button type="button" class="prompt-chip">${escapeHtml(p)}</button>`)
+        .join('');
+
+      quickPromptsEl.querySelectorAll('.prompt-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          chatInput.value = btn.textContent;
+          chatInput.focus();
+        });
+      });
+
+      renderLogs();
+      renderChat();
+    }
+
+    function renderLogs() {
+      const logs = appState.logs.slice(0, 20);
+      logsCountEl.textContent = `${appState.logs.length} log`;
+      logsListEl.innerHTML = logs
+        .map((log) => {
+          const ts = formatClock(log.created_at);
+          return `
+            <div class="log-item">
+              <span class="log-bullet"></span>
+              <div>
+                <span>${escapeHtml(log.message)}</span>
+                <span class="log-time">${ts}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderChat() {
+      const list = appState.chats[appState.selectedSlug] || [];
+      chatMessagesEl.innerHTML = list
+        .map((msg) => {
+          const cls = msg.sender === 'user' ? 'user' : 'agent';
+          const who = msg.sender === 'user' ? (msg.sender_name || 'Anda') : (msg.sender_name || msg.agent_slug);
+          return `
+            <div class="msg-row ${cls}">
+              <div class="msg-meta">${escapeHtml(who)} &bull; ${formatClock(msg.created_at)}</div>
+              <div class="msg-bubble">${escapeHtml(msg.message)}</div>
+            </div>
+          `;
+        })
+        .join('');
+      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+    }
+
+    function renderMeetingBanner() {
+      if (appState.meetingActive && appState.meetingSummary) {
+        meetingBannerBody.textContent = appState.meetingSummary;
+        meetingBanner.classList.add('visible');
+      } else {
+        meetingBanner.classList.remove('visible');
+      }
+    }
+
+    function selectAgent(slug) {
+      if (!getAgent(slug)) return;
+      appState.selectedSlug = slug;
+      renderTopbar();
+      renderSidebar();
+      sceneBridge.selectAgent(slug);
+    }
+
+    function applyServerAgent(updated) {
+      const idx = appState.agents.findIndex((a) => a.slug === updated.slug);
+      if (idx >= 0) {
+        appState.agents[idx] = { ...appState.agents[idx], ...updated };
+      } else {
+        appState.agents.push(updated);
+      }
+      sceneBridge.syncAgents(appState.agents);
+      renderTopbar();
+      if (updated.slug === appState.selectedSlug) renderSidebar();
+    }
+
+    function pushLog(log) {
+      if (appState.logs.some((item) => item.id && item.id === log.id)) return;
+      appState.logs.unshift(log);
+      if (appState.logs.length > 40) appState.logs.length = 40;
+      renderLogs();
+    }
+
+    function pushChatMessage(msg) {
+      const bucket = appState.chats[msg.agent_slug] || (appState.chats[msg.agent_slug] = []);
+      if (msg.id && bucket.some((m) => m.id === msg.id)) return;
+      bucket.push(msg);
+      if (msg.agent_slug === appState.selectedSlug) renderChat();
+    }
+
+    function buildOfflinePersonaReply(agent, text) {
+      const lower = text.toLowerCase();
+      if (agent.slug === 'bima') {
+        if (lower.includes('bounty') || lower.includes('make.fun') || lower.includes('progres') || lower.includes('status')) {
+          return `Siap Bos! Dari ${ROOM_LABELS[agent.current_room]}: progres '${agent.current_task}' sekarang di ${agent.progress}%. Saya lagi nyaring bounty make.fun dengan ROI paling tinggi dan merapikan pitch deliverable. Ada target spesifik yang mau disikat duluan?`;
+        }
+        return `Pesan diterima di ${ROOM_LABELS[agent.current_room]}! Terkait "${text.slice(0, 64)}", langkah strategisnya adalah ubah jadi deliverable cepat untuk bounty make.fun. Progres saat ini ${agent.progress}% (${agent.status}).`;
+      }
+      if (agent.slug === 'rina') {
+        return `Update dari ${ROOM_LABELS[agent.current_room]} (${agent.progress}%): saya catat "${text.slice(0, 64)}" ke riset tren & benchmark pasar agar bisa langsung mendukung tim.`;
+      }
+      const summary = appState.agents
+        .filter((a) => a.slug !== 'muse')
+        .map((a) => `${a.name} (${a.progress}%, ${ROOM_LABELS[a.current_room]})`)
+        .join(' | ');
+      return `Manager Muse mencatat arahan Anda. Status tim: ${summary}. Klik 'Panggil Meeting' kapan saja untuk koordinasi penuh.`;
+    }
+
+    function buildLocalMeetingSummary() {
+      const lines = appState.agents.map(
+        (a) => `• ${a.name} (${a.role}): ${a.current_task} — progres ${a.progress}% [${a.status}]`
+      );
+      return `Ringkasan Koordinasi Tim Virtual Office:\n${lines.join('\n')}\n\nKeputusan rapat: Bima fokus validasi shortlist bounty make.fun, Rina pasok sinyal tren terbaru, Manager Muse kawal eksekusi di Ruang Operasional.`;
+    }
+
+    // API Actions
+    async function fetchInitialState() {
+      if (!API_BASE && isFileMode) {
+        appState.backendOnline = false;
+        renderTopbar();
+        renderSidebar();
+        sceneBridge.syncAgents(appState.agents);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/state');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        appState.backendOnline = true;
+        appState.agents = data.agents || appState.agents;
+        appState.logs = data.logs || [];
+        appState.chats = data.chats || appState.chats;
+        appState.meetingActive = Boolean(data.meeting_active);
+        appState.meetingSummary = data.meeting_summary || null;
+        appState.museBridgeOnline = Boolean(data.muse_bridge_online);
+
+        renderTopbar();
+        renderSidebar();
+        renderMeetingBanner();
+        sceneBridge.syncAgents(appState.agents);
+      } catch (err) {
+        appState.backendOnline = false;
+        renderTopbar();
+        renderSidebar();
+        sceneBridge.syncAgents(appState.agents);
+      }
+    }
+
+    function connectSSE() {
+      if (isFileMode || typeof EventSource === 'undefined') return;
+      const es = new EventSource('/api/stream');
+
+      es.addEventListener('connected', (evt) => {
+        appState.backendOnline = true;
+        try {
+          const payload = JSON.parse(evt.data);
+          appState.museBridgeOnline = Boolean(payload.muse_bridge_online);
+        } catch {}
+        renderTopbar();
+      });
+
+      es.addEventListener('agent_updated', (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          if (payload.agent) applyServerAgent(payload.agent);
+        } catch {}
+      });
+
+      es.addEventListener('log_added', (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          if (payload.log) pushLog(payload.log);
+        } catch {}
+      });
+
+      es.addEventListener('chat_message', (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          if (payload.message) pushChatMessage(payload.message);
+        } catch {}
+      });
+
+      es.addEventListener('meeting_toggled', (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          appState.meetingActive = Boolean(payload.active);
+          appState.meetingSummary = payload.summary || null;
+          if (Array.isArray(payload.agents)) {
+            payload.agents.forEach(applyServerAgent);
+          }
+          renderTopbar();
+          renderMeetingBanner();
+        } catch {}
+      });
+
+      es.onerror = () => {
+        appState.backendOnline = false;
+        renderTopbar();
+      };
+    }
+
+    async function updateAgentStatus(slug, status, roomOverride = null) {
+      const agent = getAgent(slug);
+      if (!agent) return;
+
+      const payload = { status };
+      if (roomOverride) payload.room = roomOverride;
+
+      // Optimistic local update
+      agent.status = status;
+      if (roomOverride) agent.current_room = roomOverride;
+      if (status === 'idle') agent.thought_bubble = 'Standby sebentar...';
+      if (status === 'need_approval') agent.thought_bubble = 'Butuh approval Anda!';
+      sceneBridge.syncAgents(appState.agents);
+      renderTopbar();
+      renderSidebar();
+
+      if (!isFileMode) {
+        try {
+          const res = await fetch(`/api/agents/${encodeURIComponent(slug)}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.agent) applyServerAgent(data.agent);
+            if (data.log) pushLog(data.log);
+            return;
+          }
+        } catch {}
+      }
+
+      pushLog({
+        id: Date.now(),
+        agent_slug: slug,
+        message: `${agent.name} diubah ke ${status} (${ROOM_LABELS[agent.current_room]}).`,
+        created_at: new Date().toISOString(),
+      });
+    }
+
+    async function toggleMeeting() {
+      const nextActive = !appState.meetingActive;
+      appState.meetingActive = nextActive;
+
+      appState.agents.forEach((a) => {
+        a.current_room = nextActive ? 'meeting' : a.home_room;
+        a.thought_bubble = nextActive ? 'Menuju Ruang Meeting...' : a.current_task;
+      });
+      if (nextActive) {
+        appState.meetingSummary = buildLocalMeetingSummary();
+      } else {
+        appState.meetingSummary = null;
+      }
+
+      sceneBridge.syncAgents(appState.agents);
+      renderTopbar();
+      renderSidebar();
+      renderMeetingBanner();
+
+      if (!isFileMode) {
+        try {
+          const res = await fetch('/api/meeting', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ active: nextActive }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            appState.meetingActive = Boolean(data.meeting_active);
+            appState.meetingSummary = data.summary || null;
+            if (Array.isArray(data.agents)) data.agents.forEach(applyServerAgent);
+            if (data.log) pushLog(data.log);
+            renderTopbar();
+            renderSidebar();
+            renderMeetingBanner();
+          }
+        } catch {}
+      }
+    }
+
+    async function submitChat(text) {
+      const slug = appState.selectedSlug;
+      const agent = getAgent(slug);
+      if (!agent || !text.trim()) return;
+
+      chatSendBtn.disabled = true;
+      typingNoteEl.textContent = `${agent.name} sedang menyiapkan balasan...`;
+
+      const tempUserMsg = {
+        id: `local-${Date.now()}`,
+        agent_slug: slug,
+        sender: 'user',
+        sender_name: 'Anda',
+        message: text.trim(),
+        created_at: new Date().toISOString(),
+      };
+
+      if (isFileMode) {
+        pushChatMessage(tempUserMsg);
+        setTimeout(() => {
+          pushChatMessage({
+            id: `local-reply-${Date.now()}`,
+            agent_slug: slug,
+            sender: 'agent',
+            sender_name: agent.name,
+            message: buildOfflinePersonaReply(agent, text.trim()),
+            created_at: new Date().toISOString(),
+          });
+          typingNoteEl.textContent = '';
+          chatSendBtn.disabled = false;
+        }, 320);
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/agents/${encodeURIComponent(slug)}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text.trim(), sender_name: 'Anda' }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.user_message) pushChatMessage(data.user_message);
+        if (data.agent_reply) pushChatMessage(data.agent_reply);
+        if (data.source === 'muse_vm') {
+          appState.museBridgeOnline = true;
+          renderTopbar();
+        }
+      } catch {
+        pushChatMessage(tempUserMsg);
+        pushChatMessage({
+          id: `fallback-${Date.now()}`,
+          agent_slug: slug,
+          sender: 'agent',
+          sender_name: agent.name,
+          message: buildOfflinePersonaReply(agent, text.trim()),
+          created_at: new Date().toISOString(),
+        });
+      } finally {
+        typingNoteEl.textContent = '';
+        chatSendBtn.disabled = false;
+      }
+    }
+
+    // Event Bindings
+    document.querySelectorAll('#status-grid .status-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateAgentStatus(appState.selectedSlug, btn.dataset.status);
+      });
+    });
+
+    document.querySelectorAll('#room-mover .room-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const agent = getAgent(appState.selectedSlug);
+        updateAgentStatus(appState.selectedSlug, agent ? agent.status : 'working', btn.dataset.room);
+      });
+    });
+
+    btnMeeting.addEventListener('click', toggleMeeting);
+    btnCloseMeetingBanner.addEventListener('click', () => {
+      meetingBanner.classList.remove('visible');
+    });
+    btnResetCam.addEventListener('click', () => sceneBridge.resetCamera());
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = chatInput.value;
+      if (!val.trim()) return;
+      chatInput.value = '';
+      submitChat(val);
+    });
+
+    // HTML Overlay Projections (Shared by Three.js 3D and Canvas2D fallback)
+    const bubbleEls = {};
+    const roomLabelEls = {};
+
+    function ensureOverlayDOM() {
+      Object.entries(ROOM_LABELS).forEach(([key, label]) => {
+        const el = document.createElement('div');
+        el.className = 'room-label';
+        el.textContent = label;
+        overlayLayer.appendChild(el);
+        roomLabelEls[key] = el;
+      });
+
+      DEFAULT_STATE.agents.forEach((a) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'agent-bubble';
+        wrap.innerHTML = `
+          <div class="bubble-card">
+            <span class="status-dot working" data-dot></span>
+            <div class="bubble-text">
+              <span class="bubble-name" data-name>${escapeHtml(a.name)}</span>
+              <span class="bubble-thought" data-thought>${escapeHtml(a.thought_bubble)}</span>
+            </div>
+          </div>
+          <div class="bubble-tail"></div>
+        `;
+        wrap.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          selectAgent(a.slug);
+        });
+        overlayLayer.appendChild(wrap);
+        bubbleEls[a.slug] = wrap;
+      });
+    }
+
+    function updateBubbleContent(agent) {
+      const el = bubbleEls[agent.slug];
+      if (!el) return;
+      el.classList.toggle('selected', agent.slug === appState.selectedSlug);
+      const dot = el.querySelector('[data-dot]');
+      dot.className = `status-dot ${agent.status}`;
+      el.querySelector('[data-name]').textContent = agent.name;
+      el.querySelector('[data-thought]').textContent = agent.thought_bubble || agent.current_task;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatClock(iso) {
+      if (!iso) return 'baru saja';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return 'baru saja';
+      return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // =========================================================================
+    // 3D WebGL Diorama Engine (Three.js Orthographic Isometric) + Canvas2D Fallback
+    // =========================================================================
+    async function initRenderer() {
+      ensureOverlayDOM();
+
+      try {
+        const THREE = await import('three');
+        const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+        mountThreeScene(THREE, OrbitControls);
+      } catch (err) {
+        console.warn('WebGL/Three.js tidak tersedia, beralih ke Canvas 2.5D Fallback:', err);
+        mountCanvas2DFallback();
+      }
+    }
+
+    function mountThreeScene(THREE, OrbitControls) {
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#09101f');
+
+      let frustumSize = 28;
+      const getSize = () => ({
+        w: Math.max(stageWrap.clientWidth, 320),
+        h: Math.max(stageWrap.clientHeight, 240),
+      });
+      const initial = getSize();
+      const aspect = initial.w / initial.h;
+
+      const camera = new THREE.OrthographicCamera(
+        (-frustumSize * aspect) / 2,
+        (frustumSize * aspect) / 2,
+        frustumSize / 2,
+        -frustumSize / 2,
+        0.1,
+        120
+      );
+      const DEFAULT_CAM_POS = new THREE.Vector3(22, 22, 22);
+      const DEFAULT_TARGET = new THREE.Vector3(0.4, 0.2, 0.8);
+      camera.position.copy(DEFAULT_CAM_POS);
+      camera.lookAt(DEFAULT_TARGET);
+      renderer.setSize(initial.w, initial.h, false);
+
+      const controls = new OrbitControls(camera, canvas);
+      controls.target.copy(DEFAULT_TARGET);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.minZoom = 0.65;
+      controls.maxZoom = 2.4;
+      controls.minPolarAngle = Math.PI * 0.16;
+      controls.maxPolarAngle = Math.PI * 0.42;
+      controls.update();
+
+      let userInteracting = false;
+      controls.addEventListener('start', () => { userInteracting = true; });
+      controls.addEventListener('end', () => { userInteracting = false; });
+
+      // Lighting (Dark cozy studio + warm room fills + server cool rim)
+      scene.add(new THREE.AmbientLight(0xb8c7e8, 0.85));
+
+      const sun = new THREE.DirectionalLight(0xfff1dc, 1.45);
+      sun.position.set(16, 26, 12);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.left = -18;
+      sun.shadow.camera.right = 18;
+      sun.shadow.camera.top = 18;
+      sun.shadow.camera.bottom = -18;
+      sun.shadow.bias = -0.0005;
+      scene.add(sun);
+
+      const risetLight = new THREE.PointLight(0x38bdf8, 1.1, 14);
+      risetLight.position.set(-7, 3.8, -6);
+      scene.add(risetLight);
+
+      const bizdevLight = new THREE.PointLight(0xfbbf24, 1.0, 14);
+      bizdevLight.position.set(7, 3.8, -6);
+      scene.add(bizdevLight);
+
+      const opsLight = new THREE.PointLight(0x22d3ee, 1.4, 14);
+      opsLight.position.set(7, 3.8, 6);
+      scene.add(opsLight);
+
+      // Materials helper
+      const mat = (color, opts = {}) =>
+        new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.08, ...opts });
+
+      // Base Plinth & 4 Room Floors
+      const baseMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(24.8, 0.7, 22.8),
+        mat(0x0f172a, { roughness: 0.9 })
+      );
+      baseMesh.position.set(0, -0.45, 0);
+      baseMesh.receiveShadow = true;
+      scene.add(baseMesh);
+
+      const rooms = [
+        { key: 'riset', x: -6.2, z: -5.7, w: 11.4, d: 10.4, color: 0x7a5136, labelPos: new THREE.Vector3(-6.2, 0.2, -9.8) },
+        { key: 'bizdev', x: 6.2, z: -5.7, w: 11.4, d: 10.4, color: 0x865b3d, labelPos: new THREE.Vector3(6.8, 0.2, -1.2) },
+        { key: 'meeting', x: -6.2, z: 5.7, w: 11.4, d: 10.4, color: 0x5c3e2b, labelPos: new THREE.Vector3(-8.5, 0.2, 10.4) },
+        { key: 'operasional', x: 6.2, z: 5.7, w: 11.4, d: 10.4, color: 0x263246, labelPos: new THREE.Vector3(6.8, 0.2, 10.4) },
+      ];
+
+      rooms.forEach((r) => {
+        const floor = new THREE.Mesh(
+          new THREE.BoxGeometry(r.w, 0.16, r.d),
+          mat(r.color, { roughness: r.key === 'operasional' ? 0.55 : 0.78 })
+        );
+        floor.position.set(r.x, -0.08, r.z);
+        floor.receiveShadow = true;
+        scene.add(floor);
+      });
+
+      // Center Corridor Crossing
+      const corridor = new THREE.Mesh(
+        new THREE.BoxGeometry(23.8, 0.14, 1.4),
+        mat(0x1e293b)
+      );
+      corridor.position.set(0, -0.07, 0);
+      corridor.receiveShadow = true;
+      scene.add(corridor);
+
+      const corridorV = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.14, 21.8),
+        mat(0x1e293b)
+      );
+      corridorV.position.set(0, -0.07, 0);
+      corridorV.receiveShadow = true;
+      scene.add(corridorV);
+
+      // Architectural Walls (Cutaway outer back + interior dividers with doorways)
+      const wallMat = mat(0x283548, { roughness: 0.85 });
+      const trimMat = mat(0x475569);
+      const addWall = (x, z, w, d, h = 3.3) => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        wall.position.set(x, h / 2, z);
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        scene.add(wall);
+
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.1, d + 0.04), trimMat);
+        cap.position.set(x, h + 0.05, z);
+        scene.add(cap);
+      };
+
+      // Outer back & left/right partial cutaway walls
+      addWall(0, -11.0, 24.0, 0.32, 3.6);
+      addWall(-12.0, -5.7, 0.32, 10.6, 3.6);
+      addWall(12.0, -5.7, 0.32, 10.6, 3.6);
+      // Center vertical divider with corridor doorway gap
+      addWall(0, -6.7, 0.28, 8.3, 2.7);
+      addWall(0, 6.7, 0.28, 8.3, 2.7);
+      // Horizontal dividers with doorway gaps at x=+-2.2
+      addWall(-7.7, 0, 8.2, 0.24, 1.8);
+      addWall(7.7, 0, 8.2, 0.24, 1.8);
+
+      // Furniture Builders
+      function addDesk(x, z, rotY = 0, dualMonitor = true) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+
+        const top = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 1.45), mat(0x9a6b47));
+        top.position.y = 1.02;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        g.add(top);
+
+        [[-1.35, -0.58], [1.35, -0.58], [-1.35, 0.58], [1.35, 0.58]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), mat(0x334155));
+          leg.position.set(lx, 0.5, lz);
+          leg.castShadow = true;
+          g.add(leg);
+        });
+
+        const screenMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.75,
+        });
+
+        if (dualMonitor) {
+          [-0.65, 0.65].forEach((mx) => {
+            const mon = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.64, 0.08), mat(0x1e293b));
+            mon.position.set(mx, 1.48, -0.2);
+            mon.castShadow = true;
+            g.add(mon);
+            const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.52), screenMat);
+            scr.position.set(mx, 1.48, -0.155);
+            g.add(scr);
+          });
+        } else {
+          const laptopBase = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, 0.55), mat(0xcbd5e1));
+          laptopBase.position.set(0, 1.12, 0.08);
+          g.add(laptopBase);
+          const laptopLid = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.05), mat(0x94a3b8));
+          laptopLid.position.set(0, 1.37, -0.18);
+          laptopLid.rotation.x = -0.2;
+          g.add(laptopLid);
+          const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.46), screenMat);
+          scr.position.set(0, 1.37, -0.15);
+          scr.rotation.x = -0.2;
+          g.add(scr);
+        }
+
+        // Desk chair behind desk
+        const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.85), mat(0x1e293b));
+        chairSeat.position.set(0, 0.62, 1.05);
+        g.add(chairSeat);
+        const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.14), mat(0x334155));
+        chairBack.position.set(0, 1.08, 1.42);
+        g.add(chairBack);
+
+        scene.add(g);
+      }
+
+      function addBookshelf(x, z) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.0, 0.65), mat(0x6d472e));
+        frame.position.y = 1.5;
+        frame.castShadow = true;
+        g.add(frame);
+        const colors = [0x38bdf8, 0xf59e0b, 0x8b5cf6, 0x10b981, 0xf43f5e];
+        for (let row = 0; row < 3; row++) {
+          for (let b = 0; b < 5; b++) {
+            const book = new THREE.Mesh(
+              new THREE.BoxGeometry(0.28, 0.55, 0.42),
+              mat(colors[(row + b) % colors.length])
+            );
+            book.position.set(-0.7 + b * 0.35, 0.65 + row * 0.85, 0.16);
+            g.add(book);
+          }
+        }
+        scene.add(g);
+      }
+
+      function addWallBoard(x, z, rotY, bgHex, accentHex) {
+        const g = new THREE.Group();
+        g.position.set(x, 2.05, z);
+        g.rotation.y = rotY;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 0.12), mat(0x334155));
+        g.add(frame);
+        const board = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.95, 1.65),
+          new THREE.MeshStandardMaterial({
+            color: bgHex,
+            emissive: accentHex,
+            emissiveIntensity: 0.18,
+          })
+        );
+        board.position.z = 0.07;
+        g.add(board);
+        scene.add(g);
+      }
+
+      function addPlant(x, z) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.6, 10), mat(0xb45309));
+        pot.position.y = 0.3;
+        pot.castShadow = true;
+        g.add(pot);
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55), mat(0x16a34a));
+        bush.position.y = 0.9;
+        bush.castShadow = true;
+        g.add(bush);
+        scene.add(g);
+      }
+
+      // 1) Ruang Riset Props
+      addDesk(-6.8, -7.2, 0, true);
+      addBookshelf(-10.2, -10.2);
+      addBookshelf(-4.0, -10.2);
+      addWallBoard(-7.2, -10.75, 0, 0xf8fafc, 0x38bdf8);
+      addPlant(-10.8, -2.1);
+
+      // 2) Ruang Business Development Props
+      addDesk(6.8, -7.2, 0, false);
+      addWallBoard(4.4, -10.75, 0, 0xf1f5f9, 0x6366f1);
+      addWallBoard(11.75, -6.5, -Math.PI / 2, 0xfef3c7, 0xef4444); // Bounty target board
+      addPlant(10.8, -2.1);
+
+      // 3) Ruang Meeting Props (Oval conference table + 6 chairs + projector)
+      const tableGroup = new THREE.Group();
+      tableGroup.position.set(-6.6, 0, 6.4);
+      const ovalTop = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 0.15, 28), mat(0xe2e8f0));
+      ovalTop.scale.set(1.25, 1, 0.72);
+      ovalTop.position.y = 0.95;
+      ovalTop.castShadow = true;
+      ovalTop.receiveShadow = true;
+      tableGroup.add(ovalTop);
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 0.9, 16), mat(0x334155));
+      ped.position.y = 0.45;
+      tableGroup.add(ped);
+      scene.add(tableGroup);
+
+      [
+        [-6.6, 4.35, 0],
+        [-6.6, 8.45, Math.PI],
+        [-3.7, 5.5, -Math.PI / 2],
+        [-3.7, 7.3, -Math.PI / 2],
+        [-9.5, 5.5, Math.PI / 2],
+        [-9.5, 7.3, Math.PI / 2],
+      ].forEach(([cx, cz, ry]) => {
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 0.75), mat(0x1e293b));
+        chair.position.set(cx, 0.42, cz);
+        chair.rotation.y = ry;
+        chair.castShadow = true;
+        scene.add(chair);
+      });
+
+      addWallBoard(-3.1, 3.2, -Math.PI * 0.25, 0x0f172a, 0x6366f1);
+      addPlant(-10.8, 9.6);
+
+      // 4) Ruang Operasional Props (Server racks with blinking LEDs + sysadmin terminal desk)
+      const serverLeds = [];
+      [4.5, 6.2, 7.9].forEach((sz, idx) => {
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.1, 1.25), mat(0x0f172a, { roughness: 0.45, metalness: 0.4 }));
+        rack.position.set(10.3, 1.55, sz);
+        rack.castShadow = true;
+        scene.add(rack);
+
+        for (let row = 0; row < 4; row++) {
+          const ledMat = new THREE.MeshBasicMaterial({
+            color: (row + idx) % 2 === 0 ? 0x22c55e : 0x22d3ee,
+          });
+          const led = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.08), ledMat);
+          led.position.set(9.62, 0.75 + row * 0.58, sz - 0.35 + (row % 2) * 0.35);
+          scene.add(led);
+          serverLeds.push({ mat: ledMat, phase: idx * 1.4 + row * 0.9 });
+        }
+      });
+      addDesk(5.5, 7.3, Math.PI, true);
+
+      // 3D Agent Meshes
+      const agentRigs = {};
+      const pickables = [];
+
+      function createAgentRig(agent) {
+        const theme = AGENT_THEMES[agent.slug] || AGENT_THEMES.bima;
+        const root = new THREE.Group();
+        const spot = targetSpotFor(agent);
+        root.position.set(spot.x, 0, spot.z);
+        root.rotation.y = spot.yaw;
+
+        // Selection Ring on floor
+        const ringGeo = new THREE.RingGeometry(0.75, 0.96, 36);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.03;
+        ring.visible = agent.slug === appState.selectedSlug;
+        root.add(ring);
+
+        // Character Body Pivot
+        const bodyGroup = new THREE.Group();
+        root.add(bodyGroup);
+
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.58, 0.24), mat(0x1e293b));
+        legL.position.set(-0.16, 0.29, 0);
+        legL.castShadow = true;
+        bodyGroup.add(legL);
+
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.58, 0.24), mat(0x1e293b));
+        legR.position.set(0.16, 0.29, 0);
+        legR.castShadow = true;
+        bodyGroup.add(legR);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.42), mat(theme.suit));
+        torso.position.set(0, 0.96, 0);
+        torso.castShadow = true;
+        bodyGroup.add(torso);
+
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.22), mat(theme.suit));
+        armL.position.set(-0.46, 0.98, 0);
+        armL.castShadow = true;
+        bodyGroup.add(armL);
+
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.22), mat(theme.suit));
+        armR.position.set(0.46, 0.98, 0);
+        armR.castShadow = true;
+        bodyGroup.add(armR);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), mat(theme.skin));
+        head.position.set(0, 1.66, 0);
+        head.castShadow = true;
+        bodyGroup.add(head);
+
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.6), mat(theme.hair));
+        hair.position.set(0, 1.98, 0);
+        hair.castShadow = true;
+        bodyGroup.add(hair);
+
+        // Status Orb above head
+        const orbMat = new THREE.MeshBasicMaterial({ color: STATUS_COLORS[agent.status] || STATUS_COLORS.working });
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), orbMat);
+        orb.position.set(0, 2.38, 0);
+        root.add(orb);
+
+        // Invisible larger hit box for effortless clicking
+        const hitBox = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.85, 0.85, 2.5, 12),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitBox.position.y = 1.25;
+        hitBox.userData.agentSlug = agent.slug;
+        root.add(hitBox);
+        pickables.push(hitBox);
+
+        scene.add(root);
+
+        return {
+          slug: agent.slug,
+          root,
+          bodyGroup,
+          legL,
+          legR,
+          armL,
+          armR,
+          ring,
+          ringMat,
+          orb,
+          orbMat,
+          currentRoom: agent.current_room,
+          waypoints: [],
+          targetYaw: spot.yaw,
+          walking: false,
+        };
+      }
+
+      DEFAULT_STATE.agents.forEach((a) => {
+        agentRigs[a.slug] = createAgentRig(a);
+      });
+
+      function planPathTo(rig, agent) {
+        const dest = targetSpotFor(agent);
+        const curPos = { x: rig.root.position.x, z: rig.root.position.z };
+        const distDirect = Math.hypot(dest.x - curPos.x, dest.z - curPos.z);
+        if (distDirect < 0.15) {
+          rig.waypoints = [];
+          rig.walking = false;
+          rig.targetYaw = dest.yaw;
+          return;
+        }
+
+        const path = [];
+        if (rig.currentRoom !== agent.current_room) {
+          const fromDoor = (ROOM_SPOTS[rig.currentRoom] || ROOM_SPOTS.meeting).door;
+          const toDoor = (ROOM_SPOTS[agent.current_room] || ROOM_SPOTS.meeting).door;
+          path.push({ x: fromDoor.x, z: fromDoor.z });
+          path.push({ x: 0, z: 0 });
+          path.push({ x: toDoor.x, z: toDoor.z });
+        }
+        path.push({ x: dest.x, z: dest.z });
+        rig.waypoints = path;
+        rig.walking = true;
+        rig.targetYaw = dest.yaw;
+        rig.currentRoom = agent.current_room;
+      }
+
+      // Raycaster clicking on canvas
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let pointerDownPos = { x: 0, y: 0 };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+
+      canvas.addEventListener('pointerup', (e) => {
+        if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(pickables, false);
+        if (hits.length > 0 && hits[0].object.userData.agentSlug) {
+          selectAgent(hits[0].object.userData.agentSlug);
+        }
+      });
+
+      // Resize observer
+      function onResize() {
+        const s = getSize();
+        const asp = s.w / s.h;
+        camera.left = (-frustumSize * asp) / 2;
+        camera.right = (frustumSize * asp) / 2;
+        camera.top = frustumSize / 2;
+        camera.bottom = -frustumSize / 2;
+        camera.updateProjectionMatrix();
+        renderer.setSize(s.w, s.h, false);
+      }
+      window.addEventListener('resize', onResize);
+
+      // Expose sceneBridge
+      sceneBridge = {
+        syncAgents(agents) {
+          agents.forEach((agent) => {
+            const rig = agentRigs[agent.slug];
+            if (!rig) return;
+            rig.orbMat.color.set(STATUS_COLORS[agent.status] || STATUS_COLORS.working);
+            rig.ring.visible = agent.slug === appState.selectedSlug;
+            planPathTo(rig, agent);
+            updateBubbleContent(agent);
+          });
+        },
+        selectAgent(slug) {
+          Object.values(agentRigs).forEach((rig) => {
+            rig.ring.visible = rig.slug === slug;
+          });
+          appState.agents.forEach(updateBubbleContent);
+        },
+        resetCamera() {
+          camera.position.copy(DEFAULT_CAM_POS);
+          camera.zoom = 1;
+          camera.updateProjectionMatrix();
+          controls.target.copy(DEFAULT_TARGET);
+          controls.update();
+        },
+      };
+
+      appState.rendererMode = 'webgl';
+      rendererBadge.textContent = 'WebGL 3D • Three.js';
+
+      // Projection helper
+      const projVec = new THREE.Vector3();
+      function projectToScreen(worldVec, w, h) {
+        projVec.copy(worldVec).project(camera);
+        return {
+          x: (projVec.x * 0.5 + 0.5) * w,
+          y: (-projVec.y * 0.5 + 0.5) * h,
+        };
+      }
+
+      // Smart Frame Limiter Loop (60fps walking/interacting, ~24fps idle, 0fps hidden tab)
+      let lastTick = performance.now();
+      let lastRender = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        if (document.hidden) return;
+
+        const anyWalking = Object.values(agentRigs).some((r) => r.walking);
+        const minInterval = anyWalking || userInteracting ? 16 : 42;
+        if (now - lastRender < minInterval) return;
+
+        const dt = Math.min((now - lastTick) / 1000, 0.1);
+        lastTick = now;
+        lastRender = now;
+
+        const t = now * 0.001;
+        controls.update();
+
+        // Blink server LEDs subtly
+        serverLeds.forEach((item, i) => {
+          const on = Math.sin(t * 3.5 + item.phase) > -0.2;
+          item.mat.color.setHex(on ? (i % 2 === 0 ? 0x22c55e : 0x22d3ee) : 0x1e293b);
+        });
+
+        // Animate agents
+        appState.agents.forEach((agent) => {
+          const rig = agentRigs[agent.slug];
+          if (!rig) return;
+
+          if (rig.walking && rig.waypoints.length > 0) {
+            const wp = rig.waypoints[0];
+            const dx = wp.x - rig.root.position.x;
+            const dz = wp.z - rig.root.position.z;
+            const dist = Math.hypot(dx, dz);
+            const speed = 5.4;
+
+            if (dist <= speed * dt) {
+              rig.root.position.x = wp.x;
+              rig.root.position.z = wp.z;
+              rig.waypoints.shift();
+              if (rig.waypoints.length === 0) {
+                rig.walking = false;
+              }
+            } else {
+              rig.root.position.x += (dx / dist) * speed * dt;
+              rig.root.position.z += (dz / dist) * speed * dt;
+              const moveYaw = Math.atan2(dx, dz);
+              rig.root.rotation.y = lerpAngle(rig.root.rotation.y, moveYaw, 0.22);
+            }
+
+            // Walk swing
+            const swing = Math.sin(t * 12) * 0.45;
+            rig.legL.rotation.x = swing;
+            rig.legR.rotation.x = -swing;
+            rig.armL.rotation.x = -swing * 0.7;
+            rig.armR.rotation.x = swing * 0.7;
+            rig.bodyGroup.position.y = Math.abs(Math.sin(t * 12)) * 0.07;
+          } else {
+            rig.root.rotation.y = lerpAngle(rig.root.rotation.y, rig.targetYaw, 0.14);
+            rig.legL.rotation.x = 0;
+            rig.legR.rotation.x = 0;
+            rig.bodyGroup.position.y = 0;
+
+            if (agent.status === 'working') {
+              // Typing motion
+              rig.armL.rotation.x = -0.85 + Math.sin(t * 14) * 0.14;
+              rig.armR.rotation.x = -0.85 + Math.cos(t * 14) * 0.14;
+            } else if (agent.status === 'need_approval') {
+              rig.armL.rotation.x = -0.2;
+              rig.armR.rotation.x = -2.4 + Math.sin(t * 6) * 0.18;
+            } else {
+              rig.armL.rotation.x = Math.sin(t * 2) * 0.04;
+              rig.armR.rotation.x = -Math.sin(t * 2) * 0.04;
+            }
+          }
+
+          // Orb pulse & selection ring pulse
+          rig.orb.position.y = 2.38 + Math.sin(t * 3.2) * 0.06;
+          if (rig.ring.visible) {
+            const s = 1 + Math.sin(t * 4) * 0.06;
+            rig.ring.scale.set(s, s, 1);
+          }
+        });
+
+        renderer.render(scene, camera);
+
+        // Update 2D projected overlay positions
+        const size = getSize();
+        rooms.forEach((r) => {
+          const el = roomLabelEls[r.key];
+          if (!el) return;
+          const pos = projectToScreen(r.labelPos, size.w, size.h);
+          el.style.left = `${pos.x}px`;
+          el.style.top = `${pos.y}px`;
+        });
+
+        appState.agents.forEach((agent) => {
+          const rig = agentRigs[agent.slug];
+          const el = bubbleEls[agent.slug];
+          if (!rig || !el) return;
+          const headWorld = new THREE.Vector3(
+            rig.root.position.x,
+            2.72,
+            rig.root.position.z
+          );
+          const pos = projectToScreen(headWorld, size.w, size.h);
+          el.style.left = `${pos.x}px`;
+          el.style.top = `${pos.y}px`;
+        });
+      }
+
+      sceneBridge.syncAgents(appState.agents);
+      requestAnimationFrame(animate);
+    }
+
+    // Canvas 2.5D Isometric Fallback (if browser lacks WebGL or offline CDN)
+    function mountCanvas2DFallback() {
+      const ctx = canvas.getContext('2d');
+      appState.rendererMode = 'canvas2d';
+      rendererBadge.textContent = 'Canvas 2.5D Fallback';
+
+      const positions = {};
+      DEFAULT_STATE.agents.forEach((a) => {
+        const spot = targetSpotFor(a);
+        positions[a.slug] = { x: spot.x, z: spot.z };
+      });
+
+      function isoProject(wx, wz, w, h) {
+        const scale = Math.min(w, h) / 34;
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        return {
+          x: cx + (wx - wz) * scale * 0.92,
+          y: cy + (wx + wz) * scale * 0.48,
+        };
+      }
+
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        let best = null;
+        let bestDist = 42;
+        appState.agents.forEach((a) => {
+          const p = isoProject(positions[a.slug].x, positions[a.slug].z, rect.width, rect.height);
+          const d = Math.hypot(mx - p.x, my - (p.y - 14));
+          if (d < bestDist) {
+            bestDist = d;
+            best = a.slug;
+          }
+        });
+        if (best) selectAgent(best);
+      });
+
+      sceneBridge = {
+        syncAgents(agents) {
+          agents.forEach(updateBubbleContent);
+        },
+        selectAgent() {
+          appState.agents.forEach(updateBubbleContent);
+        },
+        resetCamera() {},
+      };
+
+      function drawRoom(wx, wz, rw, rd, fill, labelKey, w, h) {
+        const p1 = isoProject(wx - rw / 2, wz - rd / 2, w, h);
+        const p2 = isoProject(wx + rw / 2, wz - rd / 2, w, h);
+        const p3 = isoProject(wx + rw / 2, wz + rd / 2, w, h);
+        const p4 = isoProject(wx - rw / 2, wz + rd / 2, w, h);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.lineTo(p4.x, p4.y);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148,163,184,0.3)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const lp = isoProject(wx, wz + rd / 2 - 0.8, w, h);
+        if (roomLabelEls[labelKey]) {
+          roomLabelEls[labelKey].style.left = `${lp.x}px`;
+          roomLabelEls[labelKey].style.top = `${lp.y}px`;
+        }
+      }
+
+      function frame() {
+        requestAnimationFrame(frame);
+        if (document.hidden) return;
+        const w = Math.max(stageWrap.clientWidth, 320);
+        const h = Math.max(stageWrap.clientHeight, 240);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.clearRect(0, 0, w, h);
+
+        drawRoom(-6.2, -5.7, 11, 10, '#6e4932', 'riset', w, h);
+        drawRoom(6.2, -5.7, 11, 10, '#785038', 'bizdev', w, h);
+        drawRoom(-6.2, 5.7, 11, 10, '#543928', 'meeting', w, h);
+        drawRoom(6.2, 5.7, 11, 10, '#243044', 'operasional', w, h);
+
+        appState.agents.forEach((a) => {
+          const dest = targetSpotFor(a);
+          const cur = positions[a.slug];
+          cur.x += (dest.x - cur.x) * 0.12;
+          cur.z += (dest.z - cur.z) * 0.12;
+          const p = isoProject(cur.x, cur.z, w, h);
+
+          if (a.slug === appState.selectedSlug) {
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y + 4, 22, 11, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+
+          const theme = AGENT_THEMES[a.slug] || AGENT_THEMES.bima;
+          ctx.fillStyle = theme.suit;
+          ctx.fillRect(p.x - 9, p.y - 24, 18, 22);
+          ctx.fillStyle = theme.skin;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y - 31, 9, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (bubbleEls[a.slug]) {
+            bubbleEls[a.slug].style.left = `${p.x}px`;
+            bubbleEls[a.slug].style.top = `${p.y - 44}px`;
+          }
+        });
+      }
+      sceneBridge.syncAgents(appState.agents);
+      requestAnimationFrame(frame);
+    }
+
+    function lerpAngle(a, b, t) {
+      let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      return a + diff * t;
+    }
+
+    // Boot
+    renderTopbar();
+    renderSidebar();
+    initRenderer();
+    fetchInitialState();
+    connectSSE();
+  </script>
+</body>
+</html>

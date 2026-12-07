@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+
+name="muse-virtual-office"
+description="Muse Virtual Office (Laravel Rust + WebGL)"
+
+command="/opt/virtual-office/muse-virtual-office"
+command_args=""
+directory="/opt/virtual-office"
+command_user="root"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/virtual-office.log"
+error_log="/var/log/virtual-office.err"
+
+depend() {
+    need net
+    after firewall
+}
+
+start_pre() {
+    checkpath -d -m 0755 /opt/virtual-office/storage/app /opt/virtual-office/storage/logs
+    if [ -f /opt/virtual-office/.env ]; then
+        set -a
+        . /opt/virtual-office/.env
+        set +a
+    fi
+    export SERVER_PORT="${SERVER_PORT:-8080}"
+    export SERVER_HOST="${SERVER_HOST:-127.0.0.1}"
+}
