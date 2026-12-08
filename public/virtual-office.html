@@ -1354,32 +1354,118 @@
 
   <script>
     (() => {
-      const ROOMS = {
-        riset: { label: "Research & Analysis", short: "Riset", bounds: { x0: 0, x1: 8, y0: 0, y1: 8 }, doorToHub: { x: 7.4, y: 7.4 } },
-        strategy: { label: "Strategy & Business", short: "Strategy", bounds: { x0: 8, x1: 16, y0: 0, y1: 8 }, doorToHub: { x: 8.6, y: 7.4 } },
-        command: { label: "Command & Meeting", short: "Command", bounds: { x0: 0, x1: 8, y0: 8, y1: 16 }, doorToHub: { x: 7.4, y: 8.6 } },
-        ops: { label: "Engineering & Ops", short: "Ops", bounds: { x0: 8, x1: 16, y0: 8, y1: 16 }, doorToHub: { x: 8.6, y: 8.6 } },
+      const ROOMS_META = {
+        riset: { label: "Research & Analysis", short: "Riset" },
+        strategy: { label: "Strategy & Business", short: "Strategy" },
+        command: { label: "Command & Meeting", short: "Command" },
+        ops: { label: "Engineering & Ops", short: "Ops" },
       };
 
-      // Predefined cozy non-overlapping floor slots per room (match furniture layout!)
-      const ROOM_SLOTS = {
-        riset: [
-          { x: 4.1, y: 4.9 }, { x: 2.3, y: 5.5 }, { x: 5.9, y: 5.4 },
-          { x: 3.1, y: 2.6 }, { x: 5.8, y: 2.8 }, { x: 6.4, y: 6.4 },
-        ],
-        strategy: [
-          { x: 12.1, y: 4.8 }, { x: 10.3, y: 5.5 }, { x: 13.8, y: 5.3 },
-          { x: 10.6, y: 2.7 }, { x: 13.5, y: 2.7 }, { x: 14.2, y: 6.5 },
-        ],
-        command: [
-          { x: 2.3, y: 12.3 }, { x: 5.9, y: 12.2 }, { x: 4.1, y: 10.4 },
-          { x: 4.2, y: 14.0 }, { x: 2.1, y: 10.3 }, { x: 6.1, y: 14.1 },
-        ],
-        ops: [
-          { x: 13.1, y: 12.3 }, { x: 10.4, y: 14.2 }, { x: 14.1, y: 14.3 },
-          { x: 10.2, y: 11.4 }, { x: 12.1, y: 14.4 }, { x: 14.4, y: 10.6 },
-        ],
-      };
+      function computeOfficeLayout() {
+        const counts = { riset: 0, strategy: 0, command: 0, ops: 0 };
+        for (const a of state.agents) {
+          const rk = normalizeRoom(a.current_room);
+          counts[rk] = (counts[rk] || 0) + 1;
+        }
+
+        const deskDims = (count) => {
+          const needed = Math.max(4, count);
+          const cols = needed <= 4 ? 2 : (needed <= 9 ? 3 : 4);
+          const rows = Math.ceil(needed / cols);
+          const w = Math.max(8, 1.9 + cols * 2.45 + 0.5);
+          const h = Math.max(8, 2.0 + rows * 2.45 + 0.5);
+          return { needed, cols, rows, w, h };
+        };
+
+        const dRiset = deskDims(counts.riset);
+        const dStrat = deskDims(counts.strategy);
+        const dOps = deskDims(counts.ops);
+
+        const cmdNeeded = Math.max(4, counts.command);
+        const cmdPairs = Math.ceil(cmdNeeded / 2);
+        const cmdTableW = Math.max(2.6, cmdPairs * 1.4 + 0.5);
+        const cmdW = Math.max(8, 1.8 + cmdTableW + 1.8);
+        const cmdH = 8;
+
+        const leftW = Math.max(dRiset.w, cmdW);
+        const rightW = Math.max(dStrat.w, dOps.w);
+        const topH = Math.max(dRiset.h, dStrat.h);
+        const bottomH = Math.max(cmdH, dOps.h);
+
+        const totalW = leftW + rightW;
+        const totalH = topH + bottomH;
+        const midX = leftW;
+        const midY = topH;
+
+        const bounds = {
+          riset: { x0: 0, x1: midX, y0: 0, y1: midY, doorToHub: { x: midX - 0.65, y: midY - 0.65 } },
+          strategy: { x0: midX, x1: totalW, y0: 0, y1: midY, doorToHub: { x: midX + 0.65, y: midY - 0.65 } },
+          command: { x0: 0, x1: midX, y0: midY, y1: totalH, doorToHub: { x: midX - 0.65, y: midY + 0.65 } },
+          ops: { x0: midX, x1: totalW, y0: midY, y1: totalH, doorToHub: { x: midX + 0.65, y: midY + 0.65 } },
+        };
+
+        const makeGridStations = (roomKey, dim, accent, isOps = false) => {
+          const b = bounds[roomKey];
+          const stations = [];
+          for (let i = 0; i < dim.needed; i++) {
+            const col = i % dim.cols;
+            const row = Math.floor(i / dim.cols);
+            const wx = b.x0 + 1.85 + col * 2.45;
+            const wy = b.y0 + 1.95 + row * 2.45;
+            stations.push({
+              seatX: wx + 0.78,
+              seatY: wy + 0.14,
+              deskX: wx + 0.08,
+              deskY: wy + 0.56,
+              deskW: 1.55,
+              deskD: 0.72,
+              accent,
+              isOps,
+              facing: "front",
+            });
+          }
+          return stations;
+        };
+
+        // Command conference table seats (alternating top & bottom rows)
+        const cmdB = bounds.command;
+        const tableX = cmdB.x0 + (midX - cmdTableW) * 0.5;
+        const tableY = cmdB.y0 + (cmdB.y1 - cmdB.y0) * 0.5 - 0.65;
+        const tableD = 1.3;
+        const cmdStations = [];
+        for (let i = 0; i < cmdNeeded; i++) {
+          const pairIdx = Math.floor(i / 2);
+          const isTop = i % 2 === 0;
+          const sx = tableX + 0.6 + pairIdx * 1.4;
+          const sy = isTop ? (tableY - 0.36) : (tableY + tableD + 0.42);
+          cmdStations.push({
+            seatX: sx,
+            seatY: sy,
+            isTop,
+            facing: isTop ? "front" : "back",
+            accent: "#f59e0b",
+          });
+        }
+
+        const workstations = {
+          riset: makeGridStations("riset", dRiset, "#38bdf8", false),
+          strategy: makeGridStations("strategy", dStrat, "#22c55e", false),
+          ops: makeGridStations("ops", dOps, "#22d3ee", true),
+          command: cmdStations,
+        };
+
+        return {
+          totalW,
+          totalH,
+          midX,
+          midY,
+          bounds,
+          workstations,
+          conferenceTable: { x: tableX, y: tableY, w: cmdTableW, d: tableD },
+        };
+      }
+
+      const ROOMS = ROOMS_META;
 
       const STATUS_LABELS = {
         working: "Working",
@@ -1541,7 +1627,10 @@
       const TILE_H = 14;
       const TILE_Z = 22;
 
+      let currentLayout = computeOfficeLayout();
+
       function updateCanvasSize() {
+        currentLayout = computeOfficeLayout();
         const rect = stageEl.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = Math.max(200, Math.floor(rect.width));
@@ -1550,19 +1639,24 @@
           canvas.width = w * dpr;
           canvas.height = h * dpr;
         }
-        // Auto-fit 16x16 diamond + outer labels cleanly into stage (including 390px mobile)
-        cam.autoZoom = Math.min((w * 0.84) / 920, (h * 0.84) / 540);
-        cam.autoZoom = Math.max(0.35, Math.min(1.32, cam.autoZoom));
+        const span = Math.max(16, currentLayout.totalW, currentLayout.totalH);
+        const scaleRatio = 16 / span;
+        cam.autoZoom = Math.min((w * 0.84) / (920 / scaleRatio), (h * 0.84) / (540 / scaleRatio));
+        cam.autoZoom = Math.max(0.26, Math.min(1.32, cam.autoZoom));
       }
 
       function iso(x, y, z = 0) {
         const w = stageEl.clientWidth || 800;
         const h = stageEl.clientHeight || 500;
         const s = cam.autoZoom * cam.zoom;
+        const ox = currentLayout.totalW * 0.5;
+        const oy = currentLayout.totalH * 0.5;
         const cx = w * 0.5 + cam.panX;
-        const cy = h * 0.5 + cam.panY - 108 * s;
-        const sx = cx + (x - y) * TILE_W * s;
-        const sy = cy + ((x + y) * TILE_H - z * TILE_Z) * s;
+        const cy = h * 0.5 + cam.panY + 4 * s;
+        const dx = x - ox;
+        const dy = y - oy;
+        const sx = cx + (dx - dy) * TILE_W * s;
+        const sy = cy + ((dx + dy) * TILE_H - z * TILE_Z) * s;
         return { x: sx, y: sy, s };
       }
 
@@ -1592,36 +1686,38 @@
         drawPoly([p001, p101, p111, p011], topCol, strokeCol, 1);
       }
 
-      function drawFloorAndWallsBase(now) {
-        // Outer base slab under 16x16 floor
-        drawIsoBox(0, 0, -0.45, 16, 16, 0.45, "#8f5c34", "#1b2436", "#131a29", "#0f172a");
+      function drawFloorAndWallsBase(now, layout = currentLayout) {
+        const { totalW, totalH, midX, midY } = layout;
+        // Outer base slab
+        drawIsoBox(0, 0, -0.45, totalW, totalH, 0.45, "#8f5c34", "#1b2436", "#131a29", "#0f172a");
 
         // Room floor quads
-        drawPoly([iso(0,0,0), iso(8,0,0), iso(8,8,0), iso(0,8,0)], "#b97a45", "#5a361a", 1);       // Riset (warm wood)
-        drawPoly([iso(8,0,0), iso(16,0,0), iso(16,8,0), iso(8,8,0)], "#c2824b", "#5a361a", 1);      // Strategy (warm wood)
-        drawPoly([iso(0,8,0), iso(8,8,0), iso(8,16,0), iso(0,16,0)], "#b47642", "#5a361a", 1);      // Command (warm wood)
-        drawPoly([iso(8,8,0), iso(16,8,0), iso(16,16,0), iso(8,16,0)], "#334155", "#1e293b", 1);    // Ops (slate tiles)
+        drawPoly([iso(0,0,0), iso(midX,0,0), iso(midX,midY,0), iso(0,midY,0)], "#b97a45", "#5a361a", 1);
+        drawPoly([iso(midX,0,0), iso(totalW,0,0), iso(totalW,midY,0), iso(midX,midY,0)], "#c2824b", "#5a361a", 1);
+        drawPoly([iso(0,midY,0), iso(midX,midY,0), iso(midX,totalH,0), iso(0,totalH,0)], "#b47642", "#5a361a", 1);
+        drawPoly([iso(midX,midY,0), iso(totalW,midY,0), iso(totalW,totalH,0), iso(midX,totalH,0)], "#334155", "#1e293b", 1);
 
         // Subtle floor planks on wood rooms & tiles on Ops room
         ctx.save();
         ctx.lineWidth = 1;
         ctx.strokeStyle = "rgba(82, 46, 18, 0.25)";
-        for (let i = 1; i < 16; i++) {
-          if (i === 8) continue;
-          // wood horizontal seams (for Riset/Strategy/Command)
-          if (i < 8) {
-            const a = iso(0, i, 0), b = iso(16, i, 0);
+        for (let i = 1; i < totalH; i++) {
+          if (Math.abs(i - midY) < 0.2) continue;
+          if (i < midY) {
+            const a = iso(0, i, 0), b = iso(totalW, i, 0);
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           } else {
-            const a = iso(0, i, 0), b = iso(8, i, 0);
+            const a = iso(0, i, 0), b = iso(midX, i, 0);
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           }
         }
         ctx.strokeStyle = "rgba(15, 23, 42, 0.42)";
-        for (let i = 8; i <= 16; i++) {
-          const a = iso(i, 8, 0), b = iso(i, 16, 0);
+        for (let ix = Math.ceil(midX); ix <= totalW; ix++) {
+          const a = iso(ix, midY, 0), b = iso(ix, totalH, 0);
           ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-          const c = iso(8, i, 0), d = iso(16, i, 0);
+        }
+        for (let iy = Math.ceil(midY); iy <= totalH; iy++) {
+          const c = iso(midX, iy, 0), d = iso(totalW, iy, 0);
           ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
         }
         ctx.restore();
@@ -1650,23 +1746,23 @@
           ctx.restore();
         }
 
-        // Back outer walls (behind all furniture & characters)
-        drawIsoBox(-0.25, -0.25, 0, 0.25, 16.25, 2.7, "#334155", "#243247", "#2b3a52");
-        drawIsoBox(0, -0.25, 0, 16.25, 0.25, 2.7, "#334155", "#1f2c3f", "#273549");
+        // Back outer walls
+        drawIsoBox(-0.25, -0.25, 0, 0.25, totalH + 0.25, 2.7, "#334155", "#243247", "#2b3a52");
+        drawIsoBox(0, -0.25, 0, totalW + 0.25, 0.25, 2.7, "#334155", "#1f2c3f", "#273549");
 
-        // Wall decorations on outer back walls (Riset charts on x=0 and y=0 walls; Strategy target/code screen on y=0 wall)
-        drawWallFrames(now);
+        drawWallFrames(now, layout);
       }
 
-      function drawAllRoomLabels() {
-        drawCutawayRoomLabel("Ruang Riset", -0.15, 4.0, 3.35, 28, -14);
-        drawCutawayRoomLabel("Ruang Strategy", 16.58, 3.1, -0.58, 28, -14);
-        drawCutawayRoomLabel("Ruang Meeting / Command", 4.0, 16.58, -0.58, 28, 14);
-        drawCutawayRoomLabel("Ruang Operasional", 16.58, 13.0, -0.58, 28, -14);
+      function drawAllRoomLabels(layout = currentLayout) {
+        const { totalW, totalH, midX, midY } = layout;
+        drawCutawayRoomLabel("Ruang Riset", -0.15, midY * 0.5, 3.35, 28, -14);
+        drawCutawayRoomLabel("Ruang Strategy", totalW + 0.58, midY * 0.42, -0.58, 28, -14);
+        drawCutawayRoomLabel("Ruang Meeting / Command", midX * 0.5, totalH + 0.58, -0.58, 28, 14);
+        drawCutawayRoomLabel("Ruang Operasional", totalW + 0.58, midY + (totalH - midY) * 0.62, -0.58, 28, -14);
       }
 
-      function drawWallFrames(now) {
-        // Framed charts in Riset on x=0 wall
+      function drawWallFrames(now, layout = currentLayout) {
+        const { midX } = layout;
         const framesLeft = [
           { y: 1.5, accent: "#38bdf8" },
           { y: 3.8, accent: "#f59e0b" },
@@ -1678,7 +1774,6 @@
           const p2 = iso(0.02, f.y + 1.3, 2.2);
           const p3 = iso(0.02, f.y, 2.2);
           drawPoly([p0, p1, p2, p3], "#f8fafc", "#475569", 1.5);
-          // mini trend / bars
           ctx.save();
           ctx.strokeStyle = f.accent;
           ctx.lineWidth = Math.max(1.2, 2 * p0.s);
@@ -1689,10 +1784,9 @@
           ctx.restore();
         }
 
-        // Framed analytics & bullseye poster on Strategy y=0 wall
         const wFrames = [
-          { x: 10.6, kind: "code" },
-          { x: 13.0, kind: "target" },
+          { x: midX + 2.4, kind: "code" },
+          { x: midX + 4.8, kind: "target" },
         ];
         for (const wf of wFrames) {
           const p0 = iso(wf.x, 0.02, 1.15);
@@ -1737,25 +1831,66 @@
         ctx.restore();
       }
 
-      function buildSceneDrawables(now) {
+      function drawChair(x, y, accent = "#38bdf8", facing = "front") {
+        // Chair base stem
+        drawIsoBox(x - 0.12, y - 0.12, 0, 0.24, 0.24, 0.26, "#475569", "#334155", "#1e293b");
+        // Seat cushion
+        drawIsoBox(x - 0.26, y - 0.24, 0.26, 0.52, 0.48, 0.14, "#334155", "#1e293b", "#0f172a");
+        // Backrest (behind character when facing front, or in front/side when facing back)
+        if (facing === "front") {
+          drawIsoBox(x - 0.24, y - 0.26, 0.4, 0.48, 0.12, 0.62, accent, "#1e293b", "#0f172a");
+        } else {
+          drawIsoBox(x - 0.24, y + 0.14, 0.4, 0.48, 0.12, 0.62, accent, "#1e293b", "#0f172a");
+        }
+      }
+
+      function drawWorkstationDesk(ws, now) {
+        const topCol = ws.isOps ? "#64748b" : "#a16638";
+        const leftCol = ws.isOps ? "#475569" : "#7c4b27";
+        const rightCol = ws.isOps ? "#334155" : "#633a1d";
+        drawIsoBox(ws.deskX, ws.deskY, 0, ws.deskW, ws.deskD, 0.76, topCol, leftCol, rightCol);
+        // Monitor stand + screen facing character (at deskY + 0.24)
+        const mx = ws.deskX + ws.deskW * 0.5 - 0.32;
+        const my = ws.deskY + 0.22;
+        drawIsoBox(mx + 0.24, my + 0.04, 0.76, 0.16, 0.08, 0.12, "#334155", "#1e293b", "#0f172a");
+        drawIsoBox(mx, my, 0.88, 0.64, 0.1, 0.44, "#1e293b", ws.accent, "#0f172a");
+        // Keyboard pad near character side
+        drawIsoBox(mx + 0.1, ws.deskY + 0.06, 0.76, 0.44, 0.14, 0.04, "#cbd5e1", "#64748b", "#475569");
+      }
+
+      function buildSceneDrawables(now, layout = currentLayout) {
         const items = [];
         const add = (depth, fn) => items.push({ depth, fn });
+        const { totalW, totalH, midX, midY, bounds, workstations, conferenceTable } = layout;
 
-        // 1. Inner dividing walls with doorway openings
-        // Vertical inner wall x=8 (doorways at y=3.3..4.8 and y=11.3..12.8)
-        for (const [y0, y1] of [[0.1, 3.2], [4.9, 7.9], [8.1, 11.2], [12.9, 15.9]]) {
-          add(8 + (y0 + y1) * 0.5, () => drawIsoBox(7.88, y0, 0, 0.24, y1 - y0, 2.2, "#3b4963", "#263348", "#1e293b"));
+        // 1. Inner dividing walls with doorway openings near center hub
+        const vWallSegs = [
+          [0.1, Math.max(0.5, midY - 2.1)],
+          [midY - 0.9, midY - 0.1],
+          [midY + 0.1, midY + 0.9],
+          [Math.min(totalH - 0.5, midY + 2.1), totalH - 0.1],
+        ];
+        for (const [y0, y1] of vWallSegs) {
+          if (y1 - y0 > 0.15) {
+            add(midX + (y0 + y1) * 0.5, () => drawIsoBox(midX - 0.12, y0, 0, 0.24, y1 - y0, 2.2, "#3b4963", "#263348", "#1e293b"));
+          }
         }
-        // Horizontal inner wall y=8 (doorways at x=3.3..4.8 and x=11.3..12.8)
-        for (const [x0, x1] of [[0.1, 3.2], [4.9, 7.9], [8.1, 11.2], [12.9, 15.9]]) {
-          add((x0 + x1) * 0.5 + 8, () => drawIsoBox(x0, 7.88, 0, x1 - x0, 0.24, 2.2, "#3b4963", "#263348", "#1e293b"));
+        const hWallSegs = [
+          [0.1, Math.max(0.5, midX - 2.1)],
+          [midX - 0.9, midX - 0.1],
+          [midX + 0.1, midX + 0.9],
+          [Math.min(totalW - 0.5, midX + 2.1), totalW - 0.1],
+        ];
+        for (const [x0, x1] of hWallSegs) {
+          if (x1 - x0 > 0.15) {
+            add((x0 + x1) * 0.5 + midY, () => drawIsoBox(x0, midY - 0.12, 0, x1 - x0, 0.24, 2.2, "#3b4963", "#263348", "#1e293b"));
+          }
         }
 
-        // 2. Riset room props
-        for (const by of [0.6, 4.9]) {
+        // 2. Riset room props (bookshelves + plant)
+        for (const by of [0.6, Math.min(midY - 2.0, 4.9)]) {
           add(0.8 + by + 0.7, () => {
             drawIsoBox(0.35, by, 0, 0.75, 1.5, 2.1, "#78492a", "#5c361d", "#4a2a16");
-            // colored books on shelves
             const bookColors = ["#ef4444", "#38bdf8", "#f59e0b", "#22c55e", "#a855f7"];
             for (let row = 0; row < 3; row++) {
               const bz = 0.45 + row * 0.52;
@@ -1765,62 +1900,39 @@
             }
           });
         }
-        // Riset desk + dual monitors
-        add(4.1 + 3.4, () => {
-          drawIsoBox(3.1, 2.9, 0, 2.2, 1.0, 0.82, "#a16638", "#7c4b27", "#633a1d");
-          // Dual monitors
-          drawIsoBox(3.4, 3.15, 0.82, 0.65, 0.12, 0.52, "#1e293b", "#0f172a", "#020617");
-          drawIsoBox(3.46, 3.24, 0.9, 0.53, 0.04, 0.36, "#38bdf8", "#0284c7", "#0369a1");
-          drawIsoBox(4.3, 3.15, 0.82, 0.65, 0.12, 0.52, "#1e293b", "#0f172a", "#020617");
-          drawIsoBox(4.36, 3.24, 0.9, 0.53, 0.04, 0.36, "#22d3ee", "#0891b2", "#0e7490");
-        });
-        add(7.0 + 1.1, () => drawPlant(7.0, 1.1));
+        add(midX - 1.0 + 1.0, () => drawPlant(midX - 1.0, 1.0));
 
-        // 3. Strategy / BizDev room props
-        // Standing whiteboard
-        add(9.3 + 2.2, () => {
-          drawIsoBox(8.7, 1.4, 0.65, 0.16, 1.8, 1.35, "#f8fafc", "#e2e8f0", "#cbd5e1");
-          drawIsoBox(8.74, 1.5, 0, 0.08, 0.1, 0.65, "#475569", "#334155", "#1e293b");
-          drawIsoBox(8.74, 3.0, 0, 0.08, 0.1, 0.65, "#475569", "#334155", "#1e293b");
+        // 3. Strategy room props (whiteboard + plant)
+        add(midX + 1.0 + 2.2, () => {
+          drawIsoBox(midX + 0.6, 1.2, 0.65, 0.16, 1.8, 1.35, "#f8fafc", "#e2e8f0", "#cbd5e1");
+          drawIsoBox(midX + 0.64, 1.3, 0, 0.08, 0.1, 0.65, "#475569", "#334155", "#1e293b");
+          drawIsoBox(midX + 0.64, 2.8, 0, 0.08, 0.1, 0.65, "#475569", "#334155", "#1e293b");
         });
-        // Strategy desk + laptop + lamp
-        add(12.2 + 3.4, () => {
-          drawIsoBox(11.1, 2.9, 0, 2.2, 1.0, 0.82, "#a16638", "#7c4b27", "#633a1d");
-          // Laptop
-          drawIsoBox(11.8, 3.2, 0.82, 0.6, 0.42, 0.06, "#cbd5e1", "#94a3b8", "#64748b");
-          drawIsoBox(11.82, 3.18, 0.88, 0.56, 0.06, 0.38, "#38bdf8", "#0284c7", "#1e293b");
-          // Green desk lamp
-          drawIsoBox(11.3, 3.15, 0.82, 0.18, 0.18, 0.42, "#22c55e", "#16a34a", "#15803d");
-        });
-        add(14.8 + 1.0, () => drawPlant(14.8, 1.0));
+        add(totalW - 1.1 + 1.0, () => drawPlant(totalW - 1.1, 1.0));
 
-        // 4. Command & Meeting room props
-        // Presentation screen on tripod
-        add(6.1 + 9.4, () => {
-          drawIsoBox(6.0, 9.2, 0.75, 0.14, 1.4, 1.15, "#f8fafc", "#e2e8f0", "#cbd5e1");
-          drawIsoBox(6.03, 9.85, 0, 0.08, 0.1, 0.75, "#475569", "#334155", "#1e293b");
+        // 4. Command & Meeting room props (screen + dynamic conference table)
+        add(midX - 1.2 + bounds.command.y0 + 1.4, () => {
+          drawIsoBox(midX - 1.3, bounds.command.y0 + 1.1, 0.75, 0.14, 1.4, 1.15, "#f8fafc", "#e2e8f0", "#cbd5e1");
+          drawIsoBox(midX - 1.27, bounds.command.y0 + 1.75, 0, 0.08, 0.1, 0.75, "#475569", "#334155", "#1e293b");
         });
-        // Conference oval table + chairs
-        add(4.0 + 12.1, () => {
-          drawIsoBox(3.0, 11.4, 0, 2.2, 1.5, 0.76, "#e2e8f0", "#94a3b8", "#64748b");
-          // Laptop on conference table
-          drawIsoBox(3.8, 11.9, 0.76, 0.46, 0.34, 0.05, "#475569", "#334155", "#1e293b");
+        add(conferenceTable.x + conferenceTable.w * 0.5 + conferenceTable.y + conferenceTable.d * 0.5, () => {
+          drawIsoBox(conferenceTable.x, conferenceTable.y, 0, conferenceTable.w, conferenceTable.d, 0.76, "#e2e8f0", "#94a3b8", "#64748b");
+          drawIsoBox(conferenceTable.x + conferenceTable.w * 0.42, conferenceTable.y + 0.45, 0.76, 0.46, 0.34, 0.05, "#475569", "#334155", "#1e293b");
         });
-        add(1.1 + 14.6, () => drawPlant(1.1, 14.6));
+        add(1.0 + totalH - 1.2, () => drawPlant(1.0, totalH - 1.2));
 
-        // 5. Ops / Engineering room props
-        // Server racks with animated blinking LEDs
+        // 5. Ops / Engineering room props (server racks + telemetry)
+        const opsY = bounds.ops.y0;
         for (let r = 0; r < 4; r++) {
-          const rx = 8.9 + r * 0.92;
-          add(rx + 9.2, () => {
-            drawIsoBox(rx, 8.75, 0, 0.74, 0.82, 2.1, "#1e293b", "#0f172a", "#020617", "#334155");
-            // Blinking LEDs on front face
+          const rx = midX + 0.9 + r * 0.92;
+          add(rx + opsY + 1.1, () => {
+            drawIsoBox(rx, opsY + 0.65, 0, 0.74, 0.82, 2.0, "#1e293b", "#0f172a", "#020617", "#334155");
             for (let row = 0; row < 4; row++) {
               const on = Math.sin(now * 0.005 + r * 1.7 + row) > -0.2;
-              const lp = iso(rx + 0.25, 9.58, 0.45 + row * 0.4);
+              const lp = iso(rx + 0.25, opsY + 1.48, 0.42 + row * 0.38);
               ctx.save();
               ctx.beginPath();
-              ctx.arc(lp.x, lp.y, 2.5 * Math.max(0.7, lp.s), 0, Math.PI * 2);
+              ctx.arc(lp.x, lp.y, 2.4 * Math.max(0.7, lp.s), 0, Math.PI * 2);
               ctx.fillStyle = on ? (row % 2 === 0 ? "#22c55e" : "#22d3ee") : "#334155";
               if (on) { ctx.shadowBlur = 8; ctx.shadowColor = ctx.fillStyle; }
               ctx.fill();
@@ -1828,25 +1940,28 @@
             }
           });
         }
-        // Telemetry screens on Ops wall + technical desks
-        add(13.2 + 8.4, () => {
-          drawIsoBox(12.9, 8.2, 1.0, 1.1, 0.1, 0.8, "#020617", "#0f172a", "#020617", "#38bdf8");
-          drawIsoBox(14.2, 8.2, 1.0, 1.1, 0.1, 0.8, "#020617", "#0f172a", "#020617", "#22c55e");
-        });
-        add(13.3 + 11.4, () => {
-          drawIsoBox(12.2, 10.9, 0, 2.1, 0.95, 0.82, "#64748b", "#475569", "#334155");
-          drawIsoBox(12.9, 11.15, 0.82, 0.68, 0.12, 0.5, "#0f172a", "#22d3ee", "#0284c7");
-        });
-        add(10.4 + 13.3, () => {
-          drawIsoBox(9.5, 12.8, 0, 1.9, 0.9, 0.82, "#64748b", "#475569", "#334155");
-          drawIsoBox(10.1, 13.0, 0.82, 0.65, 0.12, 0.48, "#0f172a", "#22c55e", "#15803d");
+        add(midX + 5.2 + opsY + 0.4, () => {
+          drawIsoBox(midX + 4.9, opsY + 0.2, 1.0, 1.1, 0.1, 0.8, "#020617", "#0f172a", "#020617", "#38bdf8");
+          drawIsoBox(midX + 6.2, opsY + 0.2, 1.0, 1.1, 0.1, 0.8, "#020617", "#0f172a", "#020617", "#22c55e");
         });
 
-        // 6. Dynamic AI Characters (1 AI = 1 Character, painter-sorted!)
+        // 6. Dynamic Workstations (Chairs + Desks + Monitors) in all 4 rooms
+        for (const rk of ["riset", "strategy", "ops"]) {
+          for (const ws of workstations[rk]) {
+            add(ws.seatX + ws.seatY - 0.15, () => drawChair(ws.seatX, ws.seatY, ws.accent, "front"));
+            add(ws.deskX + ws.deskW * 0.5 + ws.deskY + ws.deskD * 0.5, () => drawWorkstationDesk(ws, now));
+          }
+        }
+        for (const ws of workstations.command) {
+          const depthOffset = ws.isTop ? -0.15 : 0.18;
+          add(ws.seatX + ws.seatY + depthOffset, () => drawChair(ws.seatX, ws.seatY, ws.accent, ws.facing));
+        }
+
+        // 7. Dynamic AI Characters (seated at desk/chair when arrived, walking when moving!)
         for (const agent of state.agents) {
           const actor = state.simActors.get(agent.slug);
           if (!actor) continue;
-          add(actor.x + actor.y + 0.15, () => drawCharacter(agent, actor, now));
+          add(actor.x + actor.y + 0.05, () => drawCharacter(agent, actor, now));
         }
 
         items.sort((a, b) => a.depth - b.depth);
@@ -1872,19 +1987,22 @@
       function drawCharacter(agent, actor, now) {
         const s = iso(actor.x, actor.y, 0).s;
         const moving = actor.waypoints.length > 0 || Math.hypot(actor.targetX - actor.x, actor.targetY - actor.y) > 0.05;
-        const working = !moving && agent.status === "working";
+        const seated = !moving;
+        const working = seated && agent.status === "working";
 
         const walkBob = moving ? Math.abs(Math.sin(now * 0.015 + actor.phase)) * 0.12 : 0;
-        const workBob = working ? Math.sin(now * 0.012 + actor.phase) * 0.035 : 0;
-        const base = iso(actor.x, actor.y, walkBob + workBob);
+        const workBob = working ? Math.sin(now * 0.014 + actor.phase) * 0.025 : 0;
+        const seatDrop = seated ? -0.14 : 0;
+        const base = iso(actor.x, actor.y, walkBob + workBob + seatDrop);
 
         ctx.save();
-        // Ground contact shadow
-        const sh = iso(actor.x, actor.y, 0.01);
-        ctx.beginPath();
-        ctx.ellipse(sh.x, sh.y, 13 * s, 6.5 * s, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(2, 6, 23, 0.48)";
-        ctx.fill();
+        if (moving) {
+          const sh = iso(actor.x, actor.y, 0.01);
+          ctx.beginPath();
+          ctx.ellipse(sh.x, sh.y, 13 * s, 6.5 * s, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(2, 6, 23, 0.48)";
+          ctx.fill();
+        }
 
         const cx = base.x;
         const cy = base.y;
@@ -1894,52 +2012,65 @@
         ctx.lineWidth = Math.max(1.2, 1.8 * s);
         ctx.lineJoin = "round";
 
-        // Legs (animated stride when walking)
-        const stride = moving ? Math.sin(now * 0.015 + actor.phase) * 5 * s : 0;
-        ctx.fillStyle = "#1e293b";
-        ctx.beginPath();
-        ctx.roundRect(cx - 7 * s, cy - 16 * s + stride * 0.5, 5.5 * s, 16 * s, 2.5 * s);
-        ctx.fill(); ctx.stroke();
-        ctx.beginPath();
-        ctx.roundRect(cx + 1.5 * s, cy - 16 * s - stride * 0.5, 5.5 * s, 16 * s, 2.5 * s);
-        ctx.fill(); ctx.stroke();
+        if (seated) {
+          // Bent seated legs/thighs resting on chair cushion
+          ctx.fillStyle = "#1e293b";
+          ctx.beginPath();
+          ctx.roundRect(cx - 8 * s, cy - 15 * s, 6.5 * s, 9 * s, 2.5 * s);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.roundRect(cx + 1.5 * s, cy - 15 * s, 6.5 * s, 9 * s, 2.5 * s);
+          ctx.fill(); ctx.stroke();
+        } else {
+          // Standing / walking legs with stride
+          const stride = Math.sin(now * 0.015 + actor.phase) * 5 * s;
+          ctx.fillStyle = "#1e293b";
+          ctx.beginPath();
+          ctx.roundRect(cx - 7 * s, cy - 16 * s + stride * 0.5, 5.5 * s, 16 * s, 2.5 * s);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.roundRect(cx + 1.5 * s, cy - 16 * s - stride * 0.5, 5.5 * s, 16 * s, 2.5 * s);
+          ctx.fill(); ctx.stroke();
+        }
 
         // Torso / Suit jacket
+        const torsoBaseY = seated ? cy - 34 * s : cy - 38 * s;
         ctx.fillStyle = outfit;
         ctx.beginPath();
-        ctx.roundRect(cx - 10 * s, cy - 38 * s, 20 * s, 24 * s, 5 * s);
+        ctx.roundRect(cx - 10 * s, torsoBaseY, 20 * s, 22 * s, 5 * s);
         ctx.fill(); ctx.stroke();
 
         // Crisp white shirt V + tie
         ctx.fillStyle = "#f8fafc";
         ctx.beginPath();
-        ctx.moveTo(cx - 4 * s, cy - 37 * s);
-        ctx.lineTo(cx + 4 * s, cy - 37 * s);
-        ctx.lineTo(cx, cy - 26 * s);
+        ctx.moveTo(cx - 4 * s, torsoBaseY + 1 * s);
+        ctx.lineTo(cx + 4 * s, torsoBaseY + 1 * s);
+        ctx.lineTo(cx, torsoBaseY + 11 * s);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = agent.is_manager ? "#f59e0b" : "#0f172a";
         ctx.beginPath();
-        ctx.moveTo(cx - 1.5 * s, cy - 35 * s);
-        ctx.lineTo(cx + 1.5 * s, cy - 35 * s);
-        ctx.lineTo(cx, cy - 26 * s);
+        ctx.moveTo(cx - 1.5 * s, torsoBaseY + 3 * s);
+        ctx.lineTo(cx + 1.5 * s, torsoBaseY + 3 * s);
+        ctx.lineTo(cx, torsoBaseY + 11 * s);
         ctx.closePath();
         ctx.fill();
 
-        // Animated Arms (typing bob vs walking swing)
-        const armL = moving ? stride : (working ? Math.sin(now * 0.02 + actor.phase) * 3.5 * s : 0);
-        const armR = moving ? -stride : (working ? Math.cos(now * 0.02 + actor.phase) * 3.5 * s : 0);
+        // Animated Arms (typing bob on desk when seated & working, or walking swing)
+        const stride = moving ? Math.sin(now * 0.015 + actor.phase) * 5 * s : 0;
+        const armL = moving ? stride : (working ? Math.sin(now * 0.024 + actor.phase) * 3.5 * s : 0);
+        const armR = moving ? -stride : (working ? Math.cos(now * 0.024 + actor.phase) * 3.5 * s : 0);
         ctx.fillStyle = outfit;
         ctx.beginPath();
-        ctx.roundRect(cx - 14.5 * s, cy - 36 * s + armL * 0.4, 5 * s, 16 * s, 2.5 * s);
+        ctx.roundRect(cx - 14.5 * s, torsoBaseY + 2 * s + armL * 0.4, 5 * s, seated ? 12 * s : 16 * s, 2.5 * s);
         ctx.fill(); ctx.stroke();
         ctx.beginPath();
-        ctx.roundRect(cx + 9.5 * s, cy - 36 * s + armR * 0.4, 5 * s, 16 * s, 2.5 * s);
+        ctx.roundRect(cx + 9.5 * s, torsoBaseY + 2 * s + armR * 0.4, 5 * s, seated ? 12 * s : 16 * s, 2.5 * s);
         ctx.fill(); ctx.stroke();
 
         // Head
-        const headY = cy - 49 * s;
+        const headY = torsoBaseY - 11 * s;
         ctx.fillStyle = "#f4c8a6";
         ctx.beginPath();
         ctx.arc(cx, headY, 9.5 * s, 0, Math.PI * 2);
@@ -1951,12 +2082,14 @@
         ctx.arc(cx, headY - 2 * s, 9.6 * s, Math.PI * 0.95, Math.PI * 2.05);
         ctx.fill();
 
-        // Eyes
-        ctx.fillStyle = "#0f172a";
-        ctx.beginPath();
-        ctx.arc(cx - 3.2 * s, headY + 0.5 * s, 1.3 * s, 0, Math.PI * 2);
-        ctx.arc(cx + 3.2 * s, headY + 0.5 * s, 1.3 * s, 0, Math.PI * 2);
-        ctx.fill();
+        // Eyes (hidden if seated at bottom row of conference table facing away)
+        if (!seated || actor.facing !== "back") {
+          ctx.fillStyle = "#0f172a";
+          ctx.beginPath();
+          ctx.arc(cx - 3.2 * s, headY + 0.5 * s, 1.3 * s, 0, Math.PI * 2);
+          ctx.arc(cx + 3.2 * s, headY + 0.5 * s, 1.3 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Manager Gold Crown Badge
         if (agent.is_manager) {
@@ -1977,7 +2110,7 @@
 
         // Cache screen hit-box and bubble anchor for clicks/overlay
         actor.screenX = cx;
-        actor.screenY = cy - 28 * s;
+        actor.screenY = torsoBaseY + 10 * s;
         actor.hitRadius = 22 * s;
         actor.bubbleX = cx;
         actor.bubbleY = headY - (agent.is_manager ? 26 : 16) * s;
@@ -1986,6 +2119,7 @@
       }
 
       function syncActorTargets() {
+        currentLayout = computeOfficeLayout();
         const activeSlugs = new Set(state.agents.map((a) => a.slug));
         for (const slug of Array.from(state.simActors.keys())) {
           if (!activeSlugs.has(slug)) state.simActors.delete(slug);
@@ -1995,10 +2129,11 @@
 
         for (const agent of state.agents) {
           const roomKey = normalizeRoom(agent.current_room);
-          const slots = ROOM_SLOTS[roomKey] || ROOM_SLOTS.ops;
+          const stations = currentLayout.workstations[roomKey] || currentLayout.workstations.ops;
           const idx = roomSlotCounters[roomKey] ?? 0;
           roomSlotCounters[roomKey] = idx + 1;
-          const slot = slots[idx % slots.length];
+          const ws = stations[idx % stations.length];
+          const slot = { x: ws.seatX, y: ws.seatY, facing: ws.facing || "front" };
 
           let actor = state.simActors.get(agent.slug);
           if (!actor) {
@@ -2007,6 +2142,7 @@
               y: slot.y,
               targetX: slot.x,
               targetY: slot.y,
+              facing: slot.facing,
               waypoints: [],
               room: roomKey,
               phase: (agent.slug.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) % 10) * 0.7,
@@ -2017,18 +2153,21 @@
               bubbleY: 0,
             };
             state.simActors.set(agent.slug, actor);
-          } else if (actor.room !== roomKey || Math.hypot(actor.targetX - slot.x, actor.targetY - slot.y) > 0.1) {
-            const wps = [];
-            if (actor.room !== roomKey) {
-              const fromDoor = ROOMS[actor.room]?.doorToHub || { x: 8, y: 8 };
-              const toDoor = ROOMS[roomKey]?.doorToHub || { x: 8, y: 8 };
-              wps.push(fromDoor, { x: 8, y: 8 }, toDoor);
+          } else {
+            actor.facing = slot.facing;
+            if (actor.room !== roomKey || Math.hypot(actor.targetX - slot.x, actor.targetY - slot.y) > 0.1) {
+              const wps = [];
+              if (actor.room !== roomKey) {
+                const fromDoor = currentLayout.bounds[actor.room]?.doorToHub || { x: currentLayout.midX, y: currentLayout.midY };
+                const toDoor = currentLayout.bounds[roomKey]?.doorToHub || { x: currentLayout.midX, y: currentLayout.midY };
+                wps.push(fromDoor, { x: currentLayout.midX, y: currentLayout.midY }, toDoor);
+              }
+              wps.push({ x: slot.x, y: slot.y });
+              actor.waypoints = wps;
+              actor.targetX = slot.x;
+              actor.targetY = slot.y;
+              actor.room = roomKey;
             }
-            wps.push({ x: slot.x, y: slot.y });
-            actor.waypoints = wps;
-            actor.targetX = slot.x;
-            actor.targetY = slot.y;
-            actor.room = roomKey;
           }
         }
       }
