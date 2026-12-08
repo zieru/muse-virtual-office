@@ -1058,7 +1058,7 @@
           <span class="pulse-dot"></span>
           <span id="conn-text">Menghubungkan...</span>
         </div>
-        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.1</button>
+        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.2</button>
         <button id="btn-update-ready" class="btn-update-ready" type="button" title="Update otomatis dari GitHub Release terbaru">&#x2B06; Update</button>
       </div>
 
@@ -1482,7 +1482,7 @@
         meetingActive: false,
         meetingSummary: null,
         onlineAgents: new Set(),
-        versionInfo: { current_version: "v0.5.1", latest_version: "v0.5.1", update_available: false, release_url: "" },
+        versionInfo: { current_version: "v0.5.2", latest_version: "v0.5.2", update_available: false, release_url: "" },
         editingSlug: null,
         modalJobs: [],
         simActors: new Map(), // slug -> { x, y, targetX, targetY, waypoints, room, facing, phase, slotIdx, screenX, screenY, bubbleY }
@@ -1835,12 +1835,15 @@
         // Chair base stem
         drawIsoBox(x - 0.12, y - 0.12, 0, 0.24, 0.24, 0.26, "#475569", "#334155", "#1e293b");
         // Seat cushion
-        drawIsoBox(x - 0.26, y - 0.24, 0.26, 0.52, 0.48, 0.14, "#334155", "#1e293b", "#0f172a");
-        // Backrest (behind character when facing front, or in front/side when facing back)
+        drawIsoBox(x - 0.28, y - 0.26, 0.26, 0.56, 0.52, 0.14, "#334155", "#1e293b", "#0f172a");
+        // Armrests
+        drawIsoBox(x - 0.3, y - 0.22, 0.4, 0.08, 0.36, 0.16, "#475569", "#334155", "#1e293b");
+        drawIsoBox(x + 0.22, y - 0.22, 0.4, 0.08, 0.36, 0.16, "#475569", "#334155", "#1e293b");
+        // Backrest
         if (facing === "front") {
-          drawIsoBox(x - 0.24, y - 0.26, 0.4, 0.48, 0.12, 0.62, accent, "#1e293b", "#0f172a");
+          drawIsoBox(x - 0.26, y - 0.28, 0.4, 0.52, 0.12, 0.64, accent, "#1e293b", "#0f172a");
         } else {
-          drawIsoBox(x - 0.24, y + 0.14, 0.4, 0.48, 0.12, 0.62, accent, "#1e293b", "#0f172a");
+          drawIsoBox(x - 0.26, y + 0.16, 0.4, 0.52, 0.12, 0.64, accent, "#1e293b", "#0f172a");
         }
       }
 
@@ -1991,9 +1994,8 @@
         const working = seated && agent.status === "working";
 
         const walkBob = moving ? Math.abs(Math.sin(now * 0.015 + actor.phase)) * 0.12 : 0;
-        const workBob = working ? Math.sin(now * 0.014 + actor.phase) * 0.025 : 0;
-        const seatDrop = seated ? -0.14 : 0;
-        const base = iso(actor.x, actor.y, walkBob + workBob + seatDrop);
+        const seatZ = seated ? 0.26 : 0;
+        const base = iso(actor.x, actor.y, walkBob + seatZ);
 
         ctx.save();
         if (moving) {
@@ -2007,20 +2009,25 @@
         const cx = base.x;
         const cy = base.y;
         const outfit = agent.avatar_color || "#38bdf8";
+        const dir = actor.facing === "back" ? -1 : 1; // +1 = facing down-left toward desk, -1 = facing up-right
 
         ctx.strokeStyle = "#0b1120";
         ctx.lineWidth = Math.max(1.2, 1.8 * s);
         ctx.lineJoin = "round";
 
         if (seated) {
-          // Bent seated legs/thighs resting on chair cushion
+          // Seated thighs extending forward toward the desk (no vertical standing legs)
           ctx.fillStyle = "#1e293b";
-          ctx.beginPath();
-          ctx.roundRect(cx - 8 * s, cy - 15 * s, 6.5 * s, 9 * s, 2.5 * s);
-          ctx.fill(); ctx.stroke();
-          ctx.beginPath();
-          ctx.roundRect(cx + 1.5 * s, cy - 15 * s, 6.5 * s, 9 * s, 2.5 * s);
-          ctx.fill(); ctx.stroke();
+          for (const offset of [-4 * s, 3 * s]) {
+            ctx.beginPath();
+            ctx.moveTo(cx + offset - 2.5 * s, cy - 3 * s);
+            ctx.lineTo(cx + offset - 11 * s * dir, cy + 2 * s * dir);
+            ctx.lineTo(cx + offset - 7 * s * dir, cy + 6 * s * dir);
+            ctx.lineTo(cx + offset + 2.5 * s, cy + 1 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
         } else {
           // Standing / walking legs with stride
           const stride = Math.sin(now * 0.015 + actor.phase) * 5 * s;
@@ -2033,8 +2040,8 @@
           ctx.fill(); ctx.stroke();
         }
 
-        // Torso / Suit jacket
-        const torsoBaseY = seated ? cy - 34 * s : cy - 38 * s;
+        // Torso / Suit jacket (steady when seated)
+        const torsoBaseY = seated ? cy - 23 * s : cy - 38 * s;
         ctx.fillStyle = outfit;
         ctx.beginPath();
         ctx.roundRect(cx - 10 * s, torsoBaseY, 20 * s, 22 * s, 5 * s);
@@ -2057,17 +2064,36 @@
         ctx.closePath();
         ctx.fill();
 
-        // Animated Arms (typing bob on desk when seated & working, or walking swing)
-        const stride = moving ? Math.sin(now * 0.015 + actor.phase) * 5 * s : 0;
-        const armL = moving ? stride : (working ? Math.sin(now * 0.024 + actor.phase) * 3.5 * s : 0);
-        const armR = moving ? -stride : (working ? Math.cos(now * 0.024 + actor.phase) * 3.5 * s : 0);
-        ctx.fillStyle = outfit;
-        ctx.beginPath();
-        ctx.roundRect(cx - 14.5 * s, torsoBaseY + 2 * s + armL * 0.4, 5 * s, seated ? 12 * s : 16 * s, 2.5 * s);
-        ctx.fill(); ctx.stroke();
-        ctx.beginPath();
-        ctx.roundRect(cx + 9.5 * s, torsoBaseY + 2 * s + armR * 0.4, 5 * s, seated ? 12 * s : 16 * s, 2.5 * s);
-        ctx.fill(); ctx.stroke();
+        if (seated) {
+          // Arms resting forward on the desk/keyboard (subtle 1px finger tap when working)
+          const tapL = working ? Math.sin(now * 0.02 + actor.phase) * 0.9 * s : 0;
+          const tapR = working ? Math.cos(now * 0.02 + actor.phase) * 0.9 * s : 0;
+          ctx.fillStyle = outfit;
+          // Left arm reaching forward
+          ctx.beginPath();
+          ctx.roundRect(cx - 14 * s, torsoBaseY + 5 * s, 5 * s, 10 * s, 2.2 * s);
+          ctx.fill(); ctx.stroke();
+          // Right arm reaching forward
+          ctx.beginPath();
+          ctx.roundRect(cx + 9 * s, torsoBaseY + 5 * s, 5 * s, 10 * s, 2.2 * s);
+          ctx.fill(); ctx.stroke();
+          // Hands on desk
+          ctx.fillStyle = "#f4c8a6";
+          ctx.beginPath();
+          ctx.arc(cx - 13 * s * dir, torsoBaseY + 15 * s + tapL, 2.6 * s, 0, Math.PI * 2);
+          ctx.arc(cx + 5 * s * (dir === 1 ? -1 : 1), torsoBaseY + 16 * s + tapR, 2.6 * s, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        } else {
+          // Walking arm swing
+          const stride = Math.sin(now * 0.015 + actor.phase) * 5 * s;
+          ctx.fillStyle = outfit;
+          ctx.beginPath();
+          ctx.roundRect(cx - 14.5 * s, torsoBaseY + 2 * s + stride * 0.4, 5 * s, 16 * s, 2.5 * s);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.roundRect(cx + 9.5 * s, torsoBaseY + 2 * s - stride * 0.4, 5 * s, 16 * s, 2.5 * s);
+          ctx.fill(); ctx.stroke();
+        }
 
         // Head
         const headY = torsoBaseY - 11 * s;

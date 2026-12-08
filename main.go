@@ -18,8 +18,8 @@ import (
 //go:embed public/virtual-office.html
 var embeddedOfficeHTML string
 
-// Version can be overridden at build time via -ldflags="-X main.Version=v0.5.1"
-var Version = "v0.5.1"
+// Version can be overridden at build time via -ldflags="-X main.Version=v0.5.2"
+var Version = "v0.5.2"
 
 func main() {
 	cfg := config.Load()
