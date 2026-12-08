@@ -39,7 +39,7 @@ func newTestServer(t *testing.T, webPassword, envFile string) (*Server, string) 
 	if err != nil {
 		t.Fatalf("read virtual-office.html: %v", err)
 	}
-	srv := New("v0.5.0", cfg, store, hub.New(), string(htmlBytes))
+	srv := New("v0.5.1", cfg, store, hub.New(), string(htmlBytes))
 	tok := ""
 	if webPassword != "" {
 		tok = auth.DeriveWebToken(webPassword, cfg.APIKey)
@@ -144,8 +144,8 @@ func TestWebAuthMandatorySetupLoginAndEnvPersistence(t *testing.T) {
 
 	// Protected /api/state succeeds with token
 	rec, body = doReq(t, srv, http.MethodGet, "/api/state", nil, map[string]string{"X-VOffice-Web-Token": token})
-	if rec.Code != http.StatusOK || body["version"] != "v0.5.0" {
-		t.Fatalf("expected 200 v0.5.0, got %d %v", rec.Code, body)
+	if rec.Code != http.StatusOK || body["version"] != "v0.5.1" {
+		t.Fatalf("expected 200 v0.5.1, got %d %v", rec.Code, body)
 	}
 }
 
