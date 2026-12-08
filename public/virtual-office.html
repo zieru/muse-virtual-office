@@ -1179,7 +1179,7 @@
           <span class="pulse-dot"></span>
           <span id="conn-text">Menghubungkan...</span>
         </div>
-        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.3</button>
+        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.4</button>
         <button id="btn-update-ready" class="btn-update-ready" type="button" title="Update otomatis dari GitHub Release terbaru">&#x2B06; Update</button>
       </div>
 
@@ -1614,7 +1614,7 @@
         meetingActive: false,
         meetingSummary: null,
         onlineAgents: new Set(),
-        versionInfo: { current_version: "v0.5.3", latest_version: "v0.5.3", update_available: false, release_url: "" },
+        versionInfo: { current_version: "v0.5.4", latest_version: "v0.5.4", update_available: false, release_url: "" },
         editingSlug: null,
         modalJobs: [],
         simActors: new Map(), // slug -> { x, y, targetX, targetY, waypoints, room, facing, phase, slotIdx, screenX, screenY, bubbleY }
@@ -2370,6 +2370,7 @@
           }
         }
 
+        const placed = [];
         for (const agent of state.agents) {
           const actor = state.simActors.get(agent.slug);
           if (!actor) continue;
@@ -2386,11 +2387,9 @@
           }
 
           node.classList.toggle("selected", state.selectedSlug === agent.slug);
-          const pad = Math.min(90, (stageEl.clientWidth || 390) * 0.22);
-          const clampedX = Math.max(pad, Math.min((stageEl.clientWidth || 390) - pad, actor.bubbleX));
-          node.style.left = `${clampedX}px`;
-          node.style.top = `${Math.max(44, actor.bubbleY)}px`;
           const thought = agent.thought_bubble || agent.current_task || "Standby";
+          node.title = `${agent.name}: ${thought}`;
+
           const earned = Number(agent.total_earned_usd || 0);
           const potential = Number(agent.potential_usd || 0);
           let revBadge = "";
@@ -2399,12 +2398,32 @@
           } else if (potential > 0) {
             revBadge = `<span class="rev-pill potential" title="Potential USD">\uD83D\uDC8E ~${formatUSD(potential)}</span>`;
           }
-          node.innerHTML = `
+          const nextHTML = `
             <span class="iso-bubble-dot dot-${esc(agent.status)}"></span>
             ${agent.is_manager ? '<span class="mgr-pill">MGR</span>' : ""}
             ${revBadge}
-            <span class="iso-bubble-text"><span class="iso-bubble-name">${esc(agent.name)}</span> — ${esc(thought)}</span>
+            <span class="iso-bubble-text"><span class="iso-bubble-name">${esc(agent.name)}</span></span>
           `;
+          if (node.innerHTML !== nextHTML) node.innerHTML = nextHTML;
+
+          const pad = Math.min(72, (stageEl.clientWidth || 390) * 0.18);
+          const cx = Math.max(pad, Math.min((stageEl.clientWidth || 390) - pad, actor.bubbleX));
+          const bw = node.offsetWidth || 110;
+          const bh = node.offsetHeight || 24;
+          let top = Math.max(44, actor.bubbleY);
+
+          for (let tries = 0; tries < 6; tries++) {
+            const hit = placed.some((p) =>
+              Math.abs(cx - p.cx) < (bw + p.bw) * 0.5 + 4 &&
+              Math.abs(top - p.top) < bh + 4
+            );
+            if (!hit) break;
+            top = Math.max(44, top - (bh + 4));
+          }
+          placed.push({ cx, top, bw, bh });
+
+          node.style.left = `${cx}px`;
+          node.style.top = `${top}px`;
         }
       }
 
