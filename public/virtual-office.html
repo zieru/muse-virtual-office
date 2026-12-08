@@ -685,6 +685,89 @@
       flex-shrink: 0;
     }
 
+    .agent-inspector.collapsed { padding: 8px 14px; }
+    .agent-inspector.collapsed .inspector-body { display: none; }
+    .logs-section.collapsed { max-height: none; overflow: visible; padding: 8px 14px; }
+    .logs-section.collapsed .log-list { display: none; }
+    .logs-section.collapsed .section-title { margin-bottom: 0; }
+
+    .collapse-btn {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .collapse-btn:hover { color: #f8fafc; border-color: rgba(148, 163, 184, 0.4); }
+
+    .hud-btn-chip {
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .hud-btn-chip:hover {
+      border-color: var(--cyan);
+      background: rgba(14, 116, 144, 0.25);
+    }
+    .hud-btn-chip.rev {
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .hud-btn-chip.res {
+      color: #c4b5fd;
+      border-color: rgba(139, 92, 246, 0.45);
+    }
+
+    .rev-pill {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+      flex-shrink: 0;
+    }
+    .rev-pill.potential {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+    }
+
+    .modal-list {
+      max-height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 10px 0 12px;
+    }
+    .rev-row, .research-card {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12px;
+    }
+    .rev-row-top, .research-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .research-summary {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
     .section-title {
       font-size: 10.5px;
       font-weight: 700;
@@ -694,6 +777,7 @@
       margin-bottom: 6px;
       display: flex;
       justify-content: space-between;
+      align-items: center;
     }
 
     .log-list { display: flex; flex-direction: column; gap: 5px; }
@@ -974,7 +1058,7 @@
           <span class="pulse-dot"></span>
           <span id="conn-text">Menghubungkan...</span>
         </div>
-        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.4.0</button>
+        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.0</button>
         <button id="btn-update-ready" class="btn-update-ready" type="button" title="Update otomatis dari GitHub Release terbaru">&#x2B06; Update</button>
       </div>
 
@@ -994,8 +1078,10 @@
 
           <div class="stage-hud-top">
             <div class="hud-chips">
-              <span class="hud-chip">2.5D Isometric Canvas • Zero WebGL</span>
+              <span class="hud-chip">2.5D Isometric Canvas</span>
               <span class="hud-chip" id="hud-agent-count">0 AI Aktif</span>
+              <button class="hud-chip hud-btn-chip rev" id="btn-hud-revenue" type="button" title="Lihat Riwayat & Catat Revenue USD">&#x1F4B0; $0.00</button>
+              <button class="hud-chip hud-btn-chip res" id="btn-hud-research" type="button" title="Lihat Arsip Hasil Riset AI">&#x1F4DA; Riset (0)</button>
             </div>
             <div class="zoom-controls">
               <button id="btn-zoom-in" class="btn btn-sm" type="button" title="Zoom In">+</button>
@@ -1040,7 +1126,11 @@
 
         <div id="agent-switcher" class="agent-switcher"></div>
 
-        <div class="agent-inspector">
+        <div id="agent-inspector" class="agent-inspector">
+          <div class="section-title" style="margin-bottom:6px;">
+            <span>Profil &amp; Jobdesc</span>
+            <button id="btn-toggle-inspector" class="collapse-btn" type="button">Sembunyikan &#x25B4;</button>
+          </div>
           <div class="inspector-top">
             <div id="insp-avatar" class="inspector-avatar">AI</div>
             <div class="inspector-meta">
@@ -1055,43 +1145,48 @@
             </div>
           </div>
 
-          <div id="insp-jobdescs" class="jobdesc-strip"></div>
+          <div class="inspector-body">
+            <div id="insp-jobdescs" class="jobdesc-strip"></div>
 
-          <div class="status-grid">
-            <button class="status-btn" data-status="working" type="button">Working</button>
-            <button class="status-btn" data-status="idle" type="button">Idle</button>
-            <button class="status-btn" data-status="need_approval" type="button">Need Approval</button>
-          </div>
+            <div class="status-grid">
+              <button class="status-btn" data-status="working" type="button">Working</button>
+              <button class="status-btn" data-status="idle" type="button">Idle</button>
+              <button class="status-btn" data-status="need_approval" type="button">Need Approval</button>
+            </div>
 
-          <div class="control-row">
-            <div class="room-pills">
-              <button class="room-btn" data-room="riset" type="button">Riset</button>
-              <button class="room-btn" data-room="strategy" type="button">Strategy</button>
-              <button class="room-btn" data-room="command" type="button">Command</button>
-              <button class="room-btn" data-room="ops" type="button">Ops</button>
+            <div class="control-row">
+              <div class="room-pills">
+                <button class="room-btn" data-room="riset" type="button">Riset</button>
+                <button class="room-btn" data-room="strategy" type="button">Strategy</button>
+                <button class="room-btn" data-room="command" type="button">Command</button>
+                <button class="room-btn" data-room="ops" type="button">Ops</button>
+              </div>
+              <div style="display:flex;gap:4px;">
+                <button id="btn-edit-agent" class="btn btn-sm" type="button">Edit Jobdesc</button>
+                <button id="btn-toggle-mgr" class="btn btn-sm" type="button">Set Manager</button>
+                <button id="btn-delete-agent" class="btn btn-sm btn-danger" type="button">Hapus</button>
+              </div>
             </div>
-            <div style="display:flex;gap:4px;">
-              <button id="btn-edit-agent" class="btn btn-sm" type="button">Edit Jobdesc</button>
-              <button id="btn-toggle-mgr" class="btn btn-sm" type="button">Set Manager</button>
-              <button id="btn-delete-agent" class="btn btn-sm btn-danger" type="button">Hapus</button>
-            </div>
-          </div>
 
-          <div class="task-box">
-            <div class="task-top">
-              <span id="insp-task" class="task-title">—</span>
-              <span id="insp-pct" class="task-pct">0%</span>
-            </div>
-            <div class="progress-track">
-              <div id="insp-progress" class="progress-fill" style="width: 0%;"></div>
+            <div class="task-box">
+              <div class="task-top">
+                <span id="insp-task" class="task-title">—</span>
+                <span id="insp-pct" class="task-pct">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="insp-progress" class="progress-fill" style="width: 0%;"></div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="logs-section">
+        <div id="logs-section" class="logs-section">
           <div class="section-title">
             <span>Log Aktivitas</span>
-            <span id="log-count">0 log</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="log-count">0 log</span>
+              <button id="btn-toggle-logs" class="collapse-btn" type="button">Sembunyikan &#x25B4;</button>
+            </div>
           </div>
           <div id="log-list" class="log-list"></div>
         </div>
@@ -1199,6 +1294,40 @@
     </div>
   </div>
 
+  <!-- Revenue History & Manual Record Modal -->
+  <div id="revenue-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:520px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <h3 style="margin:0;">&#x1F4B0; Revenue &amp; Bounty Tracker (USD)</h3>
+        <button id="btn-close-revenue" class="btn btn-sm" type="button">Tutup</button>
+      </div>
+      <div id="rev-totals-bar" style="font-size:12px;color:#6ee7b7;margin-bottom:8px;">Total Earned: $0.00 • Potential: $0.00</div>
+      <form id="rev-form" style="display:grid;grid-template-columns:1fr 110px 105px;gap:6px;margin-bottom:6px;">
+        <input id="rev-title" class="form-control" type="text" required placeholder="Nama bounty / project (mis. Audit Smart Contract)" />
+        <input id="rev-amount" class="form-control" type="number" step="0.01" min="0.01" required placeholder="USD ($)" />
+        <select id="rev-status" class="form-control">
+          <option value="earned">Earned</option>
+          <option value="potential">Potential</option>
+        </select>
+        <select id="rev-agent" class="form-control" style="grid-column:1 / 3;"></select>
+        <button class="btn btn-primary" type="submit">+ Catat USD</button>
+      </form>
+      <div id="rev-history-list" class="modal-list"></div>
+    </div>
+  </div>
+
+  <!-- Research Archive Modal -->
+  <div id="research-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:560px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <h3 style="margin:0;">&#x1F4DA; Arsip Hasil Riset AI</h3>
+        <button id="btn-close-research" class="btn btn-sm" type="button">Tutup</button>
+      </div>
+      <input id="research-search" class="form-control" type="search" placeholder="Cari topik, tag, atau ringkasan riset..." style="margin-bottom:8px;" />
+      <div id="research-list" class="modal-list" style="max-height:340px;"></div>
+    </div>
+  </div>
+
   <!-- Mandatory First-Time Password Setup / Login Gate -->
   <div id="auth-gate" class="modal-backdrop auth-gate" role="dialog" aria-modal="true">
     <div class="modal-card" style="max-width:410px;">
@@ -1267,11 +1396,15 @@
         meetingActive: false,
         meetingSummary: null,
         onlineAgents: new Set(),
-        versionInfo: { current_version: "v0.4.0", latest_version: "v0.4.0", update_available: false, release_url: "" },
+        versionInfo: { current_version: "v0.5.0", latest_version: "v0.5.0", update_available: false, release_url: "" },
         editingSlug: null,
         modalJobs: [],
         simActors: new Map(), // slug -> { x, y, targetX, targetY, waypoints, room, facing, phase, slotIdx, screenX, screenY, bubbleY }
         peerBeams: [],
+        floatingPopups: [],
+        revenueTotals: { total_earned_usd: 0, total_potential_usd: 0 },
+        revenueEvents: [],
+        researchNotes: [],
         eventSource: null,
       };
 
@@ -1300,12 +1433,16 @@
         btnMeeting: document.getElementById("btn-meeting"),
         btnFullscreen: document.getElementById("btn-fullscreen"),
         hudAgentCount: document.getElementById("hud-agent-count"),
+        btnHudRevenue: document.getElementById("btn-hud-revenue"),
+        btnHudResearch: document.getElementById("btn-hud-research"),
         emptyOverlay: document.getElementById("empty-stage-overlay"),
         workFeedBar: document.getElementById("work-feed-bar"),
         workCards: document.getElementById("work-cards"),
         feedSummary: document.getElementById("feed-summary-count"),
         onlineBadge: document.getElementById("online-badge"),
         switcher: document.getElementById("agent-switcher"),
+        inspectorSection: document.getElementById("agent-inspector"),
+        btnToggleInspector: document.getElementById("btn-toggle-inspector"),
         inspAvatar: document.getElementById("insp-avatar"),
         inspName: document.getElementById("insp-name"),
         inspMgrBadge: document.getElementById("insp-mgr-badge"),
@@ -1318,6 +1455,8 @@
         btnToggleMgr: document.getElementById("btn-toggle-mgr"),
         btnEditAgent: document.getElementById("btn-edit-agent"),
         btnDeleteAgent: document.getElementById("btn-delete-agent"),
+        logsSection: document.getElementById("logs-section"),
+        btnToggleLogs: document.getElementById("btn-toggle-logs"),
         logCount: document.getElementById("log-count"),
         logList: document.getElementById("log-list"),
         chatHeader: document.getElementById("chat-header"),
@@ -1335,6 +1474,17 @@
         fRoom: document.getElementById("f-room"),
         fColor: document.getElementById("f-color"),
         fManager: document.getElementById("f-manager"),
+        revenueModal: document.getElementById("revenue-modal"),
+        revTotalsBar: document.getElementById("rev-totals-bar"),
+        revForm: document.getElementById("rev-form"),
+        revTitle: document.getElementById("rev-title"),
+        revAmount: document.getElementById("rev-amount"),
+        revStatus: document.getElementById("rev-status"),
+        revAgent: document.getElementById("rev-agent"),
+        revHistoryList: document.getElementById("rev-history-list"),
+        researchModal: document.getElementById("research-modal"),
+        researchSearch: document.getElementById("research-search"),
+        researchList: document.getElementById("research-list"),
         updateModal: document.getElementById("update-modal"),
         updateDesc: document.getElementById("update-modal-desc"),
         updateErr: document.getElementById("update-modal-error"),
@@ -1934,9 +2084,18 @@
           node.style.left = `${clampedX}px`;
           node.style.top = `${Math.max(44, actor.bubbleY)}px`;
           const thought = agent.thought_bubble || agent.current_task || "Standby";
+          const earned = Number(agent.total_earned_usd || 0);
+          const potential = Number(agent.potential_usd || 0);
+          let revBadge = "";
+          if (earned > 0) {
+            revBadge = `<span class="rev-pill" title="Earned USD">\uD83D\uDCB0 $${earned.toFixed(earned >= 100 ? 0 : 2)}</span>`;
+          } else if (potential > 0) {
+            revBadge = `<span class="rev-pill potential" title="Potential USD">\uD83D\uDC8E ~$${potential.toFixed(potential >= 100 ? 0 : 2)}</span>`;
+          }
           node.innerHTML = `
             <span class="iso-bubble-dot dot-${esc(agent.status)}"></span>
             ${agent.is_manager ? '<span class="mgr-pill">MGR</span>' : ""}
+            ${revBadge}
             <span class="iso-bubble-text"><span class="iso-bubble-name">${esc(agent.name)}</span> — ${esc(thought)}</span>
           `;
         }
@@ -1984,6 +2143,26 @@
         }
       }
 
+      function drawFloatingPopups(now) {
+        state.floatingPopups = state.floatingPopups.filter((p) => (now - p.startMs) < p.durationMs);
+        for (const p of state.floatingPopups) {
+          const actor = state.simActors.get(p.slug);
+          if (!actor) continue;
+          const progress = (now - p.startMs) / p.durationMs;
+          const pos = iso(actor.x, actor.y, 2.3);
+          const yOff = progress * 34;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+          ctx.font = `800 ${Math.max(12, Math.round(14 * pos.s))}px ${getComputedStyle(document.body).fontFamily}`;
+          ctx.textAlign = "center";
+          ctx.fillStyle = p.status === "earned" ? "#34d399" : "#fbbf24";
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = "rgba(0,0,0,0.85)";
+          ctx.fillText(p.text, pos.x, pos.y - 24 - yOff);
+          ctx.restore();
+        }
+      }
+
       let lastFrame = performance.now();
       function renderLoop(now) {
         requestAnimationFrame(renderLoop);
@@ -2004,6 +2183,7 @@
         for (const d of drawables) d.fn();
         drawAllRoomLabels();
         drawPeerBeams(now);
+        drawFloatingPopups(now);
 
         ctx.restore();
         syncBubbles();
@@ -2092,6 +2272,7 @@
         renderInspector();
         renderLogs();
         renderChats();
+        renderHudStats();
       }
 
       function renderWorkFeed() {
@@ -2662,6 +2843,122 @@
         state.agents.sort((a, b) => Number(b.is_manager) - Number(a.is_manager) || a.id - b.id);
       }
 
+      function renderHudStats() {
+        const earned = Number(state.revenueTotals?.total_earned_usd || 0);
+        el.btnHudRevenue.textContent = `\uD83D\uDCB0 $${earned.toFixed(2)}`;
+        el.btnHudResearch.textContent = `\uD83D\uDCDA Riset (${state.researchNotes.length})`;
+      }
+
+      function renderRevenueModal() {
+        const earned = Number(state.revenueTotals?.total_earned_usd || 0);
+        const potential = Number(state.revenueTotals?.total_potential_usd || 0);
+        el.revTotalsBar.textContent = `Total Earned: $${earned.toFixed(2)} \u2022 Potential: $${potential.toFixed(2)}`;
+        const currentVal = el.revAgent.value || state.selectedSlug || state.agents[0]?.slug || "";
+        el.revAgent.innerHTML = state.agents.map((a) =>
+          `<option value="${esc(a.slug)}" ${a.slug === currentVal ? "selected" : ""}>${esc(a.name)} ($${Number(a.total_earned_usd || 0).toFixed(2)})</option>`
+        ).join("") || `<option value="">Belum ada agent</option>`;
+
+        el.revHistoryList.innerHTML = state.revenueEvents.map((ev) => {
+          const isEarned = ev.status === "earned";
+          return `
+            <div class="rev-row">
+              <div class="rev-row-top">
+                <strong>${esc(ev.title)}</strong>
+                <span class="rev-pill ${isEarned ? "" : "potential"}">${isEarned ? "+" : "~"}$${Number(ev.amount_usd || 0).toFixed(2)} ${esc(ev.status.toUpperCase())}</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;">
+                <span>${esc(ev.agent_slug)} ${ev.source ? "\u2022 " + esc(ev.source) : ""}</span>
+                <span>${formatTime(ev.created_at)}</span>
+              </div>
+            </div>
+          `;
+        }).join("") || `<div style="font-size:12px;color:var(--text-muted);text-align:center;padding:12px 0;">Belum ada riwayat revenue USD.</div>`;
+      }
+
+      function renderResearchModal(filterText = "") {
+        const q = String(filterText || "").trim().toLowerCase();
+        const items = q
+          ? state.researchNotes.filter((n) =>
+              (n.title || n.topic || "").toLowerCase().includes(q) ||
+              (n.summary || "").toLowerCase().includes(q) ||
+              (n.tags || "").toLowerCase().includes(q) ||
+              (n.agent_slug || "").toLowerCase().includes(q)
+            )
+          : state.researchNotes;
+        el.researchList.innerHTML = items.map((n) => `
+          <div class="research-card">
+            <div class="research-card-top">
+              <strong>${esc(n.title || n.topic)}</strong>
+              <span class="pill">${esc(n.agent_slug)}</span>
+            </div>
+            <div class="research-summary">${esc(n.summary)}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);margin-top:5px;display:flex;justify-content:space-between;gap:8px;">
+              <span>${n.tags ? "Tags: " + esc(n.tags) : ""}${n.source_url ? " \u2022 " + esc(n.source_url) : ""}</span>
+              <span>${formatTime(n.created_at)}</span>
+            </div>
+          </div>
+        `).join("") || `<div style="font-size:12px;color:var(--text-muted);text-align:center;padding:12px 0;">Belum ada arsip hasil riset.</div>`;
+      }
+
+      function applyCollapseState(sectionEl, btnEl, storageKey, defaultCollapsed = false) {
+        const saved = localStorage.getItem(storageKey);
+        const collapsed = saved === null ? defaultCollapsed : saved === "1";
+        sectionEl.classList.toggle("collapsed", collapsed);
+        btnEl.innerHTML = collapsed ? "Tampilkan &#x25BE;" : "Sembunyikan &#x25B4;";
+      }
+
+      const isMobileDefault = window.matchMedia && window.matchMedia("(max-width: 960px)").matches;
+      applyCollapseState(el.inspectorSection, el.btnToggleInspector, "voffice_collapse_inspector", isMobileDefault);
+      applyCollapseState(el.logsSection, el.btnToggleLogs, "voffice_collapse_logs", isMobileDefault);
+
+      el.btnToggleInspector.addEventListener("click", () => {
+        const collapsed = el.inspectorSection.classList.toggle("collapsed");
+        localStorage.setItem("voffice_collapse_inspector", collapsed ? "1" : "0");
+        el.btnToggleInspector.innerHTML = collapsed ? "Tampilkan &#x25BE;" : "Sembunyikan &#x25B4;";
+      });
+
+      el.btnToggleLogs.addEventListener("click", () => {
+        const collapsed = el.logsSection.classList.toggle("collapsed");
+        localStorage.setItem("voffice_collapse_logs", collapsed ? "1" : "0");
+        el.btnToggleLogs.innerHTML = collapsed ? "Tampilkan &#x25BE;" : "Sembunyikan &#x25B4;";
+      });
+
+      el.btnHudRevenue.addEventListener("click", () => {
+        renderRevenueModal();
+        el.revenueModal.classList.add("open");
+      });
+      document.getElementById("btn-close-revenue").addEventListener("click", () => {
+        el.revenueModal.classList.remove("open");
+      });
+      el.revForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const slug = el.revAgent.value;
+        const title = el.revTitle.value.trim();
+        const amount = parseFloat(el.revAmount.value);
+        const status = el.revStatus.value;
+        if (!slug || !title || !(amount > 0)) return;
+        const res = await postJson(`/api/agents/${encodeURIComponent(slug)}/revenue`, {
+          title, amount_usd: amount, status, source: "manual-ui",
+        });
+        if (res?.ok) {
+          el.revTitle.value = "";
+          el.revAmount.value = "";
+          await loadState();
+          renderRevenueModal();
+        }
+      });
+
+      el.btnHudResearch.addEventListener("click", () => {
+        renderResearchModal(el.researchSearch.value);
+        el.researchModal.classList.add("open");
+      });
+      document.getElementById("btn-close-research").addEventListener("click", () => {
+        el.researchModal.classList.remove("open");
+      });
+      el.researchSearch.addEventListener("input", (e) => {
+        renderResearchModal(e.target.value);
+      });
+
       async function loadState() {
         try {
           const res = await apiFetch("/api/state");
@@ -2674,6 +2971,12 @@
           state.meetingActive = Boolean(data.meeting_active);
           state.meetingSummary = data.meeting_summary || null;
           state.onlineAgents = new Set(data.online_agents || []);
+          state.revenueTotals = data.revenue_totals || {
+            total_earned_usd: Number(data.total_earned_usd || 0),
+            total_potential_usd: Number(data.potential_usd || 0),
+          };
+          state.revenueEvents = data.revenue_events || [];
+          state.researchNotes = data.research_notes || [];
           renderAll();
         } catch (_) {}
       }
@@ -2688,7 +2991,7 @@
         const es = new EventSource(`/api/stream?web_token=${encodeURIComponent(token)}`);
         state.eventSource = es;
         es.addEventListener("connected", (e) => {
-          setConn(true, "ONLINE • Laravel Rust");
+          setConn(true, "ONLINE • Go");
           const d = JSON.parse(e.data || "{}");
           if (Array.isArray(d.online_agents)) state.onlineAgents = new Set(d.online_agents);
         });
@@ -2737,6 +3040,40 @@
               startMs: performance.now(),
               durationMs: 3000,
             });
+          }
+        });
+        es.addEventListener("revenue_added", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.event) {
+            state.revenueEvents.unshift(d.event);
+            state.revenueEvents = state.revenueEvents.slice(0, 100);
+            state.floatingPopups.push({
+              slug: d.event.agent_slug,
+              text: `${d.event.status === "earned" ? "+" : "~"}$${Number(d.event.amount_usd || 0).toFixed(2)}`,
+              status: d.event.status || "earned",
+              startMs: performance.now(),
+              durationMs: 2600,
+            });
+          }
+          if (d.totals) {
+            state.revenueTotals = d.totals;
+          } else if (d.total_earned_usd !== undefined || d.potential_usd !== undefined) {
+            state.revenueTotals = {
+              total_earned_usd: Number(d.total_earned_usd ?? state.revenueTotals.total_earned_usd ?? 0),
+              total_potential_usd: Number(d.potential_usd ?? state.revenueTotals.total_potential_usd ?? 0),
+            };
+          }
+          if (d.agent) upsertAgent(d.agent);
+          renderAll();
+          if (el.revenueModal.classList.contains("open")) renderRevenueModal();
+        });
+        es.addEventListener("research_added", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.note) {
+            state.researchNotes.unshift(d.note);
+            state.researchNotes = state.researchNotes.slice(0, 100);
+            renderHudStats();
+            if (el.researchModal.classList.contains("open")) renderResearchModal(el.researchSearch.value);
           }
         });
         es.addEventListener("meeting_toggled", (e) => {

@@ -43,36 +43,35 @@ def call_agent_llm(item: dict) -> str | None:
     model = env_str("AGENT_LLM_MODEL") or env_str("MUSE_LLM_MODEL", "gpt-4o-mini")
     llm_key = env_str("AGENT_LLM_API_KEY") or env_str("MUSE_LLM_API_KEY")
     logs = item.get("recent_logs") or []
-    logs_text = "\n".join(f"- {l.get('message', '')}" for l in logs[:5]) or "- Belum ada log baru."
+    logs_text = "\n".join(f"- {l.get('message', '')}" for l in logs[:3]) or "-"
 
-    office_activity = item.get("recent_office_activity") or []
-    office_text = "\n".join(f"- {l.get('message', '')}" for l in office_activity[:6]) or "- Tidak ada."
+    office_compact = item.get("recent_office_compact") or ""
+    if not office_compact:
+        office_activity = item.get("recent_office_activity") or []
+        office_compact = " | ".join(l.get("message", "") for l in office_activity[:4]) or "-"
 
-    teammates = item.get("teammates") or []
-    team_lines = []
-    for t in teammates:
-        mgr = " [Manager]" if t.get("is_manager") else ""
-        jobs = ", ".join(t.get("jobdescs") or [])
-        team_lines.append(
-            f"- {t.get('name')} ({t.get('slug')}{mgr}) @ {t.get('room_label')} | Jobdesc: [{jobs}] | Status: {t.get('status')} ({t.get('progress')}%)"
-        )
-    team_text = "\n".join(team_lines) or "- Belum ada rekan AI lain."
+    team_compact = item.get("teammates_compact") or ""
+    if not team_compact:
+        teammates = item.get("teammates") or []
+        team_compact = "\n".join(
+            f"{t.get('slug')}[{'MGR,' if t.get('is_manager') else ''}{t.get('current_room')},{t.get('status')},{t.get('progress')}%,${t.get('total_earned_usd', 0)}]"
+            for t in teammates
+        ) or "-"
 
     sender_note = ""
     if item.get("sender") == "peer":
         sender_note = (
-            f"\nPesan ini dikirim oleh rekan AI '{item.get('from_agent')}' "
-            f"(hop ke-{item.get('hop_count', 1)} dari batas maksimal {item.get('max_hops', 10)}). "
-            "Jika ini obrolan santai / non-job dan hop >= 3, akhiri percakapan dengan ringkas & sopan."
+            f"\nPeer '{item.get('from_agent')}' (hop {item.get('hop_count', 1)}/{item.get('max_hops', 10)}). "
+            "Jika non-job & hop>=3, akhiri ringkas."
         )
 
     system_prompt = (
-        f"{item.get('system_prompt', '')}\n\n"
-        f"Daftar Rekan AI & Posisi:\n{team_text}\n\n"
-        f"Log aktivitas kamu:\n{logs_text}\n\n"
-        f"Aktivitas terbaru seluruh kantor:\n{office_text}"
-        f"{sender_note}\n\n"
-        "Jawablah singkat, jelas, dan natural dalam bahasa Indonesia (maksimal 3-4 kalimat)."
+        f"{item.get('system_prompt', '')}\n"
+        f"Tim: {team_compact}\n"
+        f"Logmu:\n{logs_text}\n"
+        f"Kantor: {office_compact}"
+        f"{sender_note}\n"
+        "Jawab padat (1-3 kalimat, langsung aksi/hasil, bahasa Indonesia)."
     )
 
     headers = {}
@@ -140,6 +139,9 @@ def process_once(voffice_url: str, api_key: str, agent_id: str = "") -> int:
     handled = 0
 
     for item in pending:
+        if item.get("no_reply"):
+            print(f"[bridge] Skipped reply for one-way message #{item['message_id']} ({item.get('sender')}) to {item['agent']}")
+            continue
         reply_text = call_agent_llm(item) or agent_fallback(item)
         http_json(
             reply_url,

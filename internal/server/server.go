@@ -83,6 +83,10 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/agents/{slug}/status", s.verifyWebAccess(http.HandlerFunc(s.handleUpdateStatus)))
 	s.mux.Handle("POST /api/agents/{slug}/chat", s.verifyWebAccess(http.HandlerFunc(s.handleSendChat)))
 	s.mux.Handle("POST /api/meeting", s.verifyWebAccess(http.HandlerFunc(s.handleToggleMeeting)))
+	s.mux.Handle("GET /api/revenue", s.verifyWebAccess(http.HandlerFunc(s.handleListRevenue)))
+	s.mux.Handle("POST /api/agents/{slug}/revenue", s.verifyWebAccess(http.HandlerFunc(s.handleWebAddRevenue)))
+	s.mux.Handle("GET /api/research", s.verifyWebAccess(http.HandlerFunc(s.handleListResearch)))
+	s.mux.Handle("POST /api/research", s.verifyWebAccess(http.HandlerFunc(s.handleWebAddResearch)))
 
 	// Protected AI Agent API (/api/agent/* and backward-compatible /api/muse/* aliases)
 	for _, prefix := range []string{"/api/agent", "/api/muse"} {
@@ -91,6 +95,10 @@ func (s *Server) routes() {
 		s.mux.Handle("POST "+prefix+"/reply", s.verifyVOfficeKey(http.HandlerFunc(s.handlePostReply)))
 		s.mux.Handle("GET "+prefix+"/roster", s.verifyVOfficeKey(http.HandlerFunc(s.handleRoster)))
 		s.mux.Handle("POST "+prefix+"/message", s.verifyVOfficeKey(http.HandlerFunc(s.handleSendPeerMessage)))
+		s.mux.Handle("POST "+prefix+"/revenue", s.verifyVOfficeKey(http.HandlerFunc(s.handleAgentRevenue)))
+		s.mux.Handle("GET "+prefix+"/revenue", s.verifyVOfficeKey(http.HandlerFunc(s.handleListRevenue)))
+		s.mux.Handle("POST "+prefix+"/research", s.verifyVOfficeKey(http.HandlerFunc(s.handleAgentResearch)))
+		s.mux.Handle("GET "+prefix+"/research", s.verifyVOfficeKey(http.HandlerFunc(s.handleListResearch)))
 		s.mux.Handle("GET "+prefix+"/stream", s.verifyVOfficeKey(http.HandlerFunc(s.handleStream)))
 	}
 }
@@ -300,6 +308,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		chatsByAgent[m.AgentSlug] = append(chatsByAgent[m.AgentSlug], m)
 	}
 
+	earnedUSD, potentialUSD, _ := s.Store.RevenueTotals()
+	revEvents, _ := s.Store.ListRevenueEvents("", 30)
+	researchNotes, _ := s.Store.ListResearchNotes("", "", 30)
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":              true,
 		"version":         s.Version,
@@ -309,6 +321,12 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"meeting_active":  s.Hub.IsMeetingActive(),
 		"meeting_summary": s.Hub.MeetingSummary(),
 		"online_agents":   s.Hub.OnlineAgents(),
+		"revenue_totals": map[string]float64{
+			"earned_usd":    earnedUSD,
+			"potential_usd": potentialUSD,
+		},
+		"revenue_events": revEvents,
+		"research_notes": researchNotes,
 	})
 }
 
@@ -939,8 +957,11 @@ func (s *Server) handleIngestEvent(w http.ResponseWriter, r *http.Request) {
 		Task        *string  `json:"task"`
 		Progress    *int64   `json:"progress"`
 		Thought     *string  `json:"thought"`
-		Log         *string  `json:"log"`
-		EventType   *string  `json:"event_type"`
+		Log           *string  `json:"log"`
+		EventType     *string  `json:"event_type"`
+		RevenueAmount *float64 `json:"revenue_amount"`
+		RevenueStatus *string  `json:"revenue_status"`
+		RevenueTitle  *string  `json:"revenue_title"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
@@ -1087,6 +1108,34 @@ func (s *Server) handleIngestEvent(w http.ResponseWriter, r *http.Request) {
 		Message:   logMsg,
 	})
 
+	if input.RevenueAmount != nil && *input.RevenueAmount > 0 {
+		revStatus := "potential"
+		if input.RevenueStatus != nil {
+			rs := strings.ToLower(strings.TrimSpace(*input.RevenueStatus))
+			if rs == "earned" || rs == "potential" {
+				revStatus = rs
+			}
+		}
+		revTitle := agent.CurrentTask
+		if input.RevenueTitle != nil && strings.TrimSpace(*input.RevenueTitle) != "" {
+			revTitle = strings.TrimSpace(*input.RevenueTitle)
+		}
+		if _, updatedAg, err := s.Store.RecordRevenueEvent(models.RevenueEvent{
+			AgentSlug: agent.Slug,
+			Title:     revTitle,
+			AmountUSD: *input.RevenueAmount,
+			Status:    revStatus,
+		}); err == nil && updatedAg != nil {
+			agent = *updatedAg
+			s.Hub.Emit("revenue_added", map[string]any{
+				"agent_slug": agent.Slug,
+				"amount_usd": *input.RevenueAmount,
+				"status":     revStatus,
+				"title":      revTitle,
+			})
+		}
+	}
+
 	s.Hub.Emit("agent_updated", map[string]any{"agent": agent})
 	s.Hub.Emit("log_added", map[string]any{"log": logEntry})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "agent": agent, "log": logEntry})
@@ -1099,6 +1148,7 @@ func (s *Server) handleSendPeerMessage(w http.ResponseWriter, r *http.Request) {
 		Message   string  `json:"message"`
 		Kind      *string `json:"kind"`
 		InReplyTo *int64  `json:"in_reply_to"`
+		NoReply   bool    `json:"no_reply"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
@@ -1177,6 +1227,11 @@ func (s *Server) handleSendPeerMessage(w http.ResponseWriter, r *http.Request) {
 			kind = k
 		}
 	}
+	replyStatus := "pending"
+	if input.NoReply {
+		replyStatus = "answered"
+	}
+
 	senderLabel := fmt.Sprintf("%s [%s]", sender.Name, strings.ToUpper(kind))
 	created := make([]models.ChatMessage, 0, len(targets))
 
@@ -1186,10 +1241,11 @@ func (s *Server) handleSendPeerMessage(w http.ResponseWriter, r *http.Request) {
 			Sender:      "peer",
 			SenderName:  senderLabel,
 			Message:     input.Message,
-			ReplyStatus: "pending",
+			ReplyStatus: replyStatus,
 			InReplyTo:   input.InReplyTo,
 			FromAgent:   &sender.Slug,
 			HopCount:    nextHop,
+			NoReply:     input.NoReply,
 		})
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
@@ -1215,6 +1271,7 @@ func (s *Server) handleSendPeerMessage(w http.ResponseWriter, r *http.Request) {
 			"message":    input.Message,
 			"hop_count":  nextHop,
 			"max_hops":   maxHops,
+			"no_reply":   input.NoReply,
 		})
 		created = append(created, msg)
 	}
@@ -1224,6 +1281,7 @@ func (s *Server) handleSendPeerMessage(w http.ResponseWriter, r *http.Request) {
 		"count":     len(created),
 		"hop_count": nextHop,
 		"max_hops":  maxHops,
+		"no_reply":  input.NoReply,
 		"messages":  created,
 	})
 }
@@ -1244,7 +1302,8 @@ func (s *Server) handlePollInbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	recentOffice, _ := s.Store.ListRecentLogs(8)
+	recentOffice, _ := s.Store.ListRecentLogs(3)
+	recentOfficeCompact := persona.CompactActivity(recentOffice, 3)
 	maxHops := max(1, s.Config.MaxAgentHops)
 
 	agentMap := make(map[string]models.Agent, len(agents))
@@ -1258,7 +1317,8 @@ func (s *Server) handlePollInbox(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
-		recentLogs, _ := s.Store.ListAgentLogs(ag.Slug, 5)
+		recentLogs, _ := s.Store.ListAgentLogs(ag.Slug, 2)
+		teammatesCompact := persona.CompactTeammates(agents, ag.Slug, s.Hub.IsAgentOnline)
 		teammates := make([]models.TeammateSummary, 0, len(agents))
 		for _, other := range agents {
 			if other.Slug != ag.Slug {
@@ -1278,14 +1338,19 @@ func (s *Server) handlePollInbox(w http.ResponseWriter, r *http.Request) {
 			"status":                 ag.Status,
 			"current_task":           ag.CurrentTask,
 			"progress":               ag.Progress,
+			"total_earned_usd":       ag.TotalEarnedUSD,
+			"potential_usd":          ag.PotentialUSD,
 			"sender":                 msg.Sender,
 			"from_agent":             msg.FromAgent,
 			"hop_count":              msg.HopCount,
 			"max_hops":               maxHops,
+			"no_reply":               msg.NoReply,
 			"system_prompt":          persona.SystemPromptFor(ag, agents, maxHops),
 			"user_message":           msg.Message,
 			"sender_name":            msg.SenderName,
 			"recent_logs":            recentLogs,
+			"teammates_compact":      teammatesCompact,
+			"recent_office_compact":  recentOfficeCompact,
 			"teammates":              teammates,
 			"recent_office_activity": recentOffice,
 		})
@@ -1324,9 +1389,11 @@ func (s *Server) handlePostReply(w http.ResponseWriter, r *http.Request) {
 	var originSlug string
 	var origHop int64
 	var targetRoom string
+	var origNoReply bool
 	if input.InReplyTo != nil {
 		if orig, _ := s.Store.FindChatMessage(*input.InReplyTo); orig != nil {
 			origHop = orig.HopCount
+			origNoReply = orig.NoReply
 			if orig.Sender == "peer" && orig.FromAgent != nil && *orig.FromAgent != agent.Slug {
 				originSlug = *orig.FromAgent
 				targetRoom = "command"
@@ -1360,7 +1427,7 @@ func (s *Server) handlePostReply(w http.ResponseWriter, r *http.Request) {
 
 	maxHops := int64(max(1, s.Config.MaxAgentHops))
 	var forwarded *models.ChatMessage
-	if originSlug != "" && origHop < maxHops {
+	if originSlug != "" && !origNoReply && origHop < maxHops {
 		nextHop := origHop + 1
 		fwd, err := s.Store.CreateChatMessage(models.ChatMessage{
 			AgentSlug:   originSlug,
@@ -1403,6 +1470,180 @@ func (s *Server) handlePostReply(w http.ResponseWriter, r *http.Request) {
 		"reply":          reply,
 		"peer_forwarded": forwarded,
 	})
+}
+
+func (s *Server) handleListRevenue(w http.ResponseWriter, r *http.Request) {
+	agentSlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("agent")))
+	events, err := s.Store.ListRevenueEvents(agentSlug, 100)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	earnedUSD, potentialUSD, _ := s.Store.RevenueTotals()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"total_earned_usd": earnedUSD,
+		"potential_usd":    potentialUSD,
+		"events":           events,
+	})
+}
+
+func (s *Server) handleWebAddRevenue(w http.ResponseWriter, r *http.Request) {
+	slug := strings.ToLower(strings.TrimSpace(r.PathValue("slug")))
+	s.recordRevenueForSlug(w, r, slug)
+}
+
+func (s *Server) handleAgentRevenue(w http.ResponseWriter, r *http.Request) {
+	s.recordRevenueForSlug(w, r, "")
+}
+
+func (s *Server) recordRevenueForSlug(w http.ResponseWriter, r *http.Request, forcedSlug string) {
+	var input struct {
+		Agent     string  `json:"agent"`
+		Title     string  `json:"title"`
+		AmountUSD float64 `json:"amount_usd"`
+		Status    string  `json:"status"`
+		Notes     string  `json:"notes"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
+		return
+	}
+	slug := forcedSlug
+	if slug == "" {
+		slug = strings.ToLower(strings.TrimSpace(input.Agent))
+	}
+	title := strings.TrimSpace(input.Title)
+	if !slugRe.MatchString(slug) || title == "" || input.AmountUSD <= 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "agent, title, dan amount_usd > 0 wajib diisi."})
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(input.Status))
+	if status != "potential" {
+		status = "earned"
+	}
+
+	ag, err := s.Store.FindAgentBySlug(slug)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if ag == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Agent tidak ditemukan."})
+		return
+	}
+
+	ev, updatedAg, err := s.Store.RecordRevenueEvent(models.RevenueEvent{
+		AgentSlug: slug,
+		Title:     title,
+		AmountUSD: input.AmountUSD,
+		Status:    status,
+		Notes:     strings.TrimSpace(input.Notes),
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	s.Hub.TouchAgentHeartbeat(slug)
+	label := "Potensi Bounty"
+	if status == "earned" {
+		label = "Bounty Cair"
+	}
+	logEntry, _ := s.Store.CreateLog(models.ActivityLog{
+		AgentSlug: slug,
+		EventType: "revenue_" + status,
+		ToRoom:    &updatedAg.CurrentRoom,
+		Status:    updatedAg.Status,
+		Progress:  updatedAg.Progress,
+		Message:   fmt.Sprintf("%s mencatat %s $%.2f USD — %s", updatedAg.Name, label, input.AmountUSD, title),
+	})
+
+	earnedUSD, potentialUSD, _ := s.Store.RevenueTotals()
+	s.Hub.Emit("agent_updated", map[string]any{"agent": updatedAg})
+	s.Hub.Emit("log_added", map[string]any{"log": logEntry})
+	s.Hub.Emit("revenue_added", map[string]any{
+		"event":            ev,
+		"agent_slug":       slug,
+		"amount_usd":       input.AmountUSD,
+		"status":           status,
+		"title":            title,
+		"total_earned_usd": earnedUSD,
+		"potential_usd":    potentialUSD,
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"event":            ev,
+		"agent":            updatedAg,
+		"total_earned_usd": earnedUSD,
+		"potential_usd":    potentialUSD,
+	})
+}
+
+func (s *Server) handleListResearch(w http.ResponseWriter, r *http.Request) {
+	agentSlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("agent")))
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	notes, err := s.Store.ListResearchNotes(agentSlug, q, 60)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(notes), "notes": notes})
+}
+
+func (s *Server) handleWebAddResearch(w http.ResponseWriter, r *http.Request) {
+	s.createResearchNote(w, r)
+}
+
+func (s *Server) handleAgentResearch(w http.ResponseWriter, r *http.Request) {
+	s.createResearchNote(w, r)
+}
+
+func (s *Server) createResearchNote(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Agent     string `json:"agent"`
+		Title     string `json:"title"`
+		Summary   string `json:"summary"`
+		Tags      string `json:"tags"`
+		SourceURL string `json:"source_url"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
+		return
+	}
+	slug := strings.ToLower(strings.TrimSpace(input.Agent))
+	title := strings.TrimSpace(input.Title)
+	summary := strings.TrimSpace(input.Summary)
+	if !slugRe.MatchString(slug) || title == "" || summary == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "agent, title, dan summary wajib diisi."})
+		return
+	}
+
+	note, err := s.Store.CreateResearchNote(models.ResearchNote{
+		AgentSlug: slug,
+		Title:     title,
+		Summary:   summary,
+		Tags:      strings.TrimSpace(input.Tags),
+		SourceURL: strings.TrimSpace(input.SourceURL),
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	s.Hub.TouchAgentHeartbeat(slug)
+	logEntry, _ := s.Store.CreateLog(models.ActivityLog{
+		AgentSlug: slug,
+		EventType: "research_saved",
+		Status:    "working",
+		Progress:  100,
+		Message:   fmt.Sprintf("Arsip riset (%s): %s", slug, truncate(title, 80)),
+	})
+
+	s.Hub.Emit("research_added", map[string]any{"note": note})
+	s.Hub.Emit("log_added", map[string]any{"log": logEntry})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "note": note, "log": logEntry})
 }
 
 func (s *Server) demoteOthers(exceptSlug string) {

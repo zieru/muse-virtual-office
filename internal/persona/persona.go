@@ -129,21 +129,55 @@ func EffectiveJobdescs(a models.Agent) []string {
 
 func TeammateSummary(a models.Agent, online bool) models.TeammateSummary {
 	return models.TeammateSummary{
-		Slug:          a.Slug,
-		Name:          a.Name,
-		Role:          a.Role,
-		Jobdescs:      EffectiveJobdescs(a),
-		IsManager:     a.IsManager,
-		CurrentRoom:   a.CurrentRoom,
-		RoomLabel:     RoomLabel(a.CurrentRoom),
-		HomeRoom:      a.HomeRoom,
-		Status:        a.Status,
-		StatusLabel:   StatusLabel(a.Status),
-		CurrentTask:   a.CurrentTask,
-		Progress:      a.Progress,
-		ThoughtBubble: a.ThoughtBubble,
-		Online:        online,
+		Slug:           a.Slug,
+		Name:           a.Name,
+		Role:           a.Role,
+		Jobdescs:       EffectiveJobdescs(a),
+		IsManager:      a.IsManager,
+		CurrentRoom:    a.CurrentRoom,
+		RoomLabel:      RoomLabel(a.CurrentRoom),
+		HomeRoom:       a.HomeRoom,
+		Status:         a.Status,
+		StatusLabel:    StatusLabel(a.Status),
+		CurrentTask:    a.CurrentTask,
+		Progress:       a.Progress,
+		ThoughtBubble:  a.ThoughtBubble,
+		TotalEarnedUSD: a.TotalEarnedUSD,
+		PotentialUSD:   a.PotentialUSD,
+		Online:         online,
 	}
+}
+
+func CompactTeammates(agents []models.Agent, selfSlug string, isOnline func(string) bool) []string {
+	out := make([]string, 0, len(agents))
+	for _, a := range agents {
+		if a.Slug == selfSlug {
+			continue
+		}
+		mgr := ""
+		if a.IsManager {
+			mgr = ",MGR"
+		}
+		on := "poll"
+		if isOnline(a.Slug) {
+			on = "ON"
+		}
+		jobs := strings.Join(EffectiveJobdescs(a), ", ")
+		out = append(out, fmt.Sprintf("%s[%s%s|%s %d%%|%s|$%.0f]: %s",
+			a.Slug, NormalizeRoom(a.CurrentRoom), mgr, a.Status, a.Progress, on, a.TotalEarnedUSD, jobs))
+	}
+	return out
+}
+
+func CompactActivity(logs []models.ActivityLog, limit int) []string {
+	if limit > len(logs) {
+		limit = len(logs)
+	}
+	out := make([]string, 0, limit)
+	for i := 0; i < limit; i++ {
+		out = append(out, logs[i].Message)
+	}
+	return out
 }
 
 func BuildMeetingSummary(agents []models.Agent) string {
@@ -162,8 +196,8 @@ func BuildMeetingSummary(agents []models.Agent) string {
 			managerName = a.Name
 		}
 		jobs := strings.Join(EffectiveJobdescs(a), ", ")
-		lines = append(lines, fmt.Sprintf("• %s%s (%s): %s — progres %d%% [%s]",
-			a.Name, badge, jobs, a.CurrentTask, a.Progress, StatusLabel(a.Status)))
+		lines = append(lines, fmt.Sprintf("• %s%s (%s): %s — %d%% ($%.0f) [%s]",
+			a.Name, badge, jobs, a.CurrentTask, a.Progress, a.TotalEarnedUSD, StatusLabel(a.Status)))
 		if a.Status == "need_approval" {
 			approvals = append(approvals, a.Name)
 		}
@@ -184,45 +218,24 @@ func BuildMeetingSummary(agents []models.Agent) string {
 
 func SystemPromptFor(agent models.Agent, allAgents []models.Agent, maxHops int) string {
 	myJobs := strings.Join(EffectiveJobdescs(agent), ", ")
-	peers := make([]string, 0, len(allAgents))
-	for _, a := range allAgents {
-		if a.Slug == agent.Slug {
-			continue
-		}
-		mgrTag := ""
-		if a.IsManager {
-			mgrTag = ", Manager"
-		}
-		peers = append(peers, fmt.Sprintf("%s (slug: %s%s, posisi: %s, jobdesc: [%s], status: %s %d%%, tugas: %s)",
-			a.Name, a.Slug, mgrTag, RoomLabel(a.CurrentRoom),
-			strings.Join(EffectiveJobdescs(a), ", "),
-			StatusLabel(a.Status), a.Progress, a.CurrentTask))
-	}
-
-	peersNote := " Belum ada rekan AI lain yang terdaftar."
+	peers := CompactTeammates(allAgents, agent.Slug, func(string) bool { return false })
+	peersNote := "Tim: belum ada rekan."
 	if len(peers) > 0 {
-		peersNote = fmt.Sprintf(" Rekan tim AI saat ini: [%s].", strings.Join(peers, "; "))
+		peersNote = "Tim: " + strings.Join(peers, " | ")
 	}
 
 	roleInst := ""
 	if agent.IsManager {
-		roleInst = " Kamu adalah MANAGER / Koordinator Utama. Pimpin tim, pecah instruksi user, dan delegasikan tugas ke rekan AI sesuai jobdesc mereka."
+		roleInst = " Peran: MANAGER (pecah task & delegasikan sesuai jobdesc tim)."
 	}
 
-	collab := fmt.Sprintf(
-		" Kamu dapat berinteraksi langsung dengan rekan AI lain lewat endpoint POST /api/agent/message (to_agent: \"<slug>\" atau \"all\"). "+
-			"Batas teknis kolaborasi kerja/job antar AI maksimal %d hop. "+
-			"ATURAN PENTING: untuk interaksi santai / obrolan non-job antar AI, batasi maksimal 3 balasan saja lalu akhiri dengan sopan.",
-		maxHops,
-	)
-
 	return fmt.Sprintf(
-		"Kamu adalah AI Agent '%s' (slug: '%s') dengan role '%s' dan jobdesc: [%s]. "+
-			"Posisi kamu sekarang di ruangan %s (status: %s, progres %d%%, tugas aktif: %s).%s%s%s "+
-			"Jawablah ringkas, jelas, dan langsung ke poin eksekusi dalam bahasa Indonesia.",
-		agent.Name, agent.Slug, agent.Role, myJobs,
-		RoomLabel(agent.CurrentRoom), StatusLabel(agent.Status), agent.Progress, agent.CurrentTask,
-		roleInst, peersNote, collab,
+		"Kamu AI '%s' (%s) @ %s [%s %d%%, earned $%.0f]. Jobdesc: [%s].%s %s. "+
+			"ATURAN HEMAT TOKEN: jawab padat maks 2-3 kalimat tanpa basa-basi; jangan balas pesan ACK ('OK/Siap'); "+
+			"obrolan non-job antar AI maks 3 balasan (kerja maks %d hop). "+
+			"Catat bounty USD ke POST /api/agent/revenue (potential->earned) & simpan temuan riset ke POST /api/agent/research agar tim hemat token.",
+		agent.Name, agent.Slug, RoomLabel(agent.CurrentRoom), agent.Status, agent.Progress, agent.TotalEarnedUSD, myJobs,
+		roleInst, peersNote, maxHops,
 	)
 }
 

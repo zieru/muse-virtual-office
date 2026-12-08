@@ -39,7 +39,7 @@ func newTestServer(t *testing.T, webPassword, envFile string) (*Server, string) 
 	if err != nil {
 		t.Fatalf("read virtual-office.html: %v", err)
 	}
-	srv := New("v0.4.0", cfg, store, hub.New(), string(htmlBytes))
+	srv := New("v0.5.0", cfg, store, hub.New(), string(htmlBytes))
 	tok := ""
 	if webPassword != "" {
 		tok = auth.DeriveWebToken(webPassword, cfg.APIKey)
@@ -77,7 +77,7 @@ func TestUIRendersIsometricCanvasWithoutWebGLOrMuse(t *testing.T) {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
 	html := rec.Body.String()
-	for _, must := range []string{"AI VIRTUAL OFFICE", "iso-canvas", "auth-gate", "Live Work Feed", "Edit Jobdesc", "Fullscreen"} {
+	for _, must := range []string{"AI VIRTUAL OFFICE", "iso-canvas", "auth-gate", "Live Work Feed", "Edit Jobdesc", "Fullscreen", "btn-hud-revenue", "btn-hud-research", "btn-toggle-inspector", "btn-toggle-logs"} {
 		if !strings.Contains(html, must) {
 			t.Fatalf("expected HTML to contain %q", must)
 		}
@@ -144,8 +144,8 @@ func TestWebAuthMandatorySetupLoginAndEnvPersistence(t *testing.T) {
 
 	// Protected /api/state succeeds with token
 	rec, body = doReq(t, srv, http.MethodGet, "/api/state", nil, map[string]string{"X-VOffice-Web-Token": token})
-	if rec.Code != http.StatusOK || body["version"] != "v0.4.0" {
-		t.Fatalf("expected 200 v0.4.0, got %d %v", rec.Code, body)
+	if rec.Code != http.StatusOK || body["version"] != "v0.5.0" {
+		t.Fatalf("expected 200 v0.5.0, got %d %v", rec.Code, body)
 	}
 }
 
@@ -245,7 +245,7 @@ func TestInterAgentRosterMessagingAutoForwardAndMaxHops10(t *testing.T) {
 	}
 	item := pending[0].(map[string]any)
 	prompt := item["system_prompt"].(string)
-	if !strings.Contains(prompt, "Riset & Strategi") || !strings.Contains(prompt, "Command & Meeting") || !strings.Contains(prompt, "maksimal 3 balasan") {
+	if !strings.Contains(prompt, "Riset & Strategi") || !strings.Contains(prompt, "Engineering & Ops") || !strings.Contains(prompt, "maks 3 balasan") {
 		t.Fatalf("prompt missing expected team/non-job instructions: %s", prompt)
 	}
 	msgID := int64(item["message_id"].(float64))
@@ -296,5 +296,144 @@ func TestInterAgentRosterMessagingAutoForwardAndMaxHops10(t *testing.T) {
 	}, ah)
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 on hop 11, got %d", rec.Code)
+	}
+}
+
+func TestRevenueAccumulationAndHistory(t *testing.T) {
+	srv, wt := newTestServer(t, "test-web-pass", "")
+	ah := map[string]string{"Authorization": "Bearer test-voffice-key"}
+	wh := map[string]string{"X-VOffice-Web-Token": wt}
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent":          "kazman",
+		"name":           "Kazman",
+		"room":           "strategy",
+		"status":         "working",
+		"revenue_amount": 250.5,
+		"revenue_status": "potential",
+		"revenue_title":  "Solana Security Bounty",
+	}, ah)
+
+	// Record earned revenue via /api/agent/revenue (deducts from potential -> earned)
+	rec, body := doReq(t, srv, http.MethodPost, "/api/agent/revenue", map[string]any{
+		"agent":      "kazman",
+		"title":      "Go Auth Bug Fix",
+		"amount_usd": 120.25,
+		"status":     "earned",
+		"notes":      "github-bounty",
+	}, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("record earned revenue failed: %d %v", rec.Code, body)
+	}
+	ag := body["agent"].(map[string]any)
+	if ag["total_earned_usd"] != 120.25 || ag["potential_usd"] != 130.25 {
+		t.Fatalf("unexpected accumulated agent USD: earned=%v potential=%v", ag["total_earned_usd"], ag["potential_usd"])
+	}
+
+	// Second earned revenue accumulates
+	rec, body = doReq(t, srv, http.MethodPost, "/api/agents/kazman/revenue", map[string]any{
+		"title":      "CLI Audit",
+		"amount_usd": 79.75,
+		"status":     "earned",
+	}, wh)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("web add revenue failed: %d %v", rec.Code, body)
+	}
+	if body["total_earned_usd"] != 200.0 || body["potential_usd"] != 50.5 {
+		t.Fatalf("unexpected totals: earned=%v potential=%v", body["total_earned_usd"], body["potential_usd"])
+	}
+
+	// History contains all 3 events
+	rec, body = doReq(t, srv, http.MethodGet, "/api/revenue?agent=kazman", nil, wh)
+	if rec.Code != http.StatusOK || len(body["events"].([]any)) != 3 {
+		t.Fatalf("expected 3 revenue events, got %d %v", rec.Code, body)
+	}
+}
+
+func TestResearchNotesArchiveAndSearch(t *testing.T) {
+	srv, wt := newTestServer(t, "test-web-pass", "")
+	ah := map[string]string{"Authorization": "Bearer test-voffice-key"}
+	wh := map[string]string{"X-VOffice-Web-Token": wt}
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent": "kazman", "name": "Kazman", "room": "riset", "status": "working",
+	}, ah)
+
+	rec, body := doReq(t, srv, http.MethodPost, "/api/agent/research", map[string]any{
+		"agent":      "kazman",
+		"title":      "Benchmark SQLite Pure Go",
+		"summary":    "modernc.org/sqlite zero-CGO builds in 35s on Alpine musl.",
+		"tags":       "go,sqlite,alpine",
+		"source_url": "https://example.com/sqlite",
+	}, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create research failed: %d %v", rec.Code, body)
+	}
+
+	_, _ = doReq(t, srv, http.MethodPost, "/api/research", map[string]any{
+		"agent":   "kazman",
+		"title":   "Solana RPC Latency",
+		"summary": "Tokyo node < 40ms.",
+		"tags":    "solana,rpc",
+	}, wh)
+
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/research?q=alpine", nil, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search research failed: %d %v", rec.Code, body)
+	}
+	notes := body["notes"].([]any)
+	if len(notes) != 1 || notes[0].(map[string]any)["title"] != "Benchmark SQLite Pure Go" {
+		t.Fatalf("unexpected search results: %v", notes)
+	}
+}
+
+func TestTokenSavingCompactInboxAndNoReply(t *testing.T) {
+	srv, _ := newTestServer(t, "test-web-pass", "")
+	ah := map[string]string{"Authorization": "Bearer test-voffice-key"}
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent": "kazman", "name": "Kazman", "room": "command", "status": "working", "is_manager": true,
+	}, ah)
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent": "sangkan", "name": "Sangkan", "room": "ops", "status": "working",
+	}, ah)
+
+	// One-way message with no_reply=true -> never enters pending LLM inbox
+	rec, body := doReq(t, srv, http.MethodPost, "/api/agent/message", map[string]any{
+		"from_agent": "sangkan",
+		"to_agent":   "kazman",
+		"kind":       "report",
+		"no_reply":   true,
+		"message":    "DONE: Build verified.",
+	}, ah)
+	if rec.Code != http.StatusOK || body["ok"] != true {
+		t.Fatalf("no_reply message failed: %d %v", rec.Code, body)
+	}
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/inbox?agent=kazman", nil, ah)
+	if rec.Code != http.StatusOK || len(body["pending"].([]any)) != 0 {
+		t.Fatalf("expected 0 pending for no_reply message, got %v", body)
+	}
+
+	// Normal ask message returns compact fields in inbox
+	_, _ = doReq(t, srv, http.MethodPost, "/api/agent/message", map[string]any{
+		"from_agent": "sangkan",
+		"to_agent":   "kazman",
+		"kind":       "ask",
+		"message":    "Apakah deploy siap?",
+	}, ah)
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/inbox?agent=kazman", nil, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inbox failed: %d", rec.Code)
+	}
+	pending := body["pending"].([]any)
+	if len(pending) != 1 {
+		t.Fatalf("expected 1 pending item, got %d", len(pending))
+	}
+	item := pending[0].(map[string]any)
+	if _, ok := item["teammates_compact"]; !ok {
+		t.Fatalf("expected teammates_compact on inbox item")
+	}
+	if _, ok := item["recent_office_compact"]; !ok {
+		t.Fatalf("expected recent_office_compact on inbox item")
 	}
 }

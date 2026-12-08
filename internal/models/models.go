@@ -1,22 +1,24 @@
 package models
 
 type Agent struct {
-	ID            int64    `json:"id"`
-	Slug          string   `json:"slug"`
-	Name          string   `json:"name"`
-	Role          string   `json:"role"`
-	Jobdescs      []string `json:"jobdescs"`
-	JobdescsRaw   string   `json:"-"`
-	HomeRoom      string   `json:"home_room"`
-	CurrentRoom   string   `json:"current_room"`
-	Status        string   `json:"status"`
-	CurrentTask   string   `json:"current_task"`
-	Progress      int64    `json:"progress"`
-	ThoughtBubble string   `json:"thought_bubble"`
-	IsManager     bool     `json:"is_manager"`
-	AvatarColor   string   `json:"avatar_color"`
-	CreatedAt     string   `json:"created_at"`
-	UpdatedAt     string   `json:"updated_at"`
+	ID             int64    `json:"id"`
+	Slug           string   `json:"slug"`
+	Name           string   `json:"name"`
+	Role           string   `json:"role"`
+	Jobdescs       []string `json:"jobdescs"`
+	JobdescsRaw    string   `json:"-"`
+	HomeRoom       string   `json:"home_room"`
+	CurrentRoom    string   `json:"current_room"`
+	Status         string   `json:"status"`
+	CurrentTask    string   `json:"current_task"`
+	Progress       int64    `json:"progress"`
+	ThoughtBubble  string   `json:"thought_bubble"`
+	IsManager      bool     `json:"is_manager"`
+	AvatarColor    string   `json:"avatar_color"`
+	TotalEarnedUSD float64  `json:"total_earned_usd"`
+	PotentialUSD   float64  `json:"potential_usd"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 type ActivityLog struct {
@@ -42,23 +44,46 @@ type ChatMessage struct {
 	InReplyTo   *int64  `json:"in_reply_to"`
 	FromAgent   *string `json:"from_agent"`
 	HopCount    int64   `json:"hop_count"`
+	NoReply     bool    `json:"no_reply"`
 	CreatedAt   string  `json:"created_at"`
 	UpdatedAt   string  `json:"updated_at"`
 }
 
 type TeammateSummary struct {
-	Slug          string   `json:"slug"`
-	Name          string   `json:"name"`
-	Role          string   `json:"role"`
-	Jobdescs      []string `json:"jobdescs"`
-	IsManager     bool     `json:"is_manager"`
-	CurrentRoom   string   `json:"current_room"`
-	RoomLabel     string   `json:"room_label"`
-	HomeRoom      string   `json:"home_room"`
-	Status        string   `json:"status"`
-	StatusLabel   string   `json:"status_label"`
-	CurrentTask   string   `json:"current_task"`
-	Progress      int64    `json:"progress"`
-	ThoughtBubble string   `json:"thought_bubble"`
-	Online        bool     `json:"online"`
+	Slug           string   `json:"slug"`
+	Name           string   `json:"name"`
+	Role           string   `json:"role"`
+	Jobdescs       []string `json:"jobdescs"`
+	IsManager      bool     `json:"is_manager"`
+	CurrentRoom    string   `json:"current_room"`
+	RoomLabel      string   `json:"room_label"`
+	HomeRoom       string   `json:"home_room"`
+	Status         string   `json:"status"`
+	StatusLabel    string   `json:"status_label"`
+	CurrentTask    string   `json:"current_task"`
+	Progress       int64    `json:"progress"`
+	ThoughtBubble  string   `json:"thought_bubble"`
+	TotalEarnedUSD float64  `json:"total_earned_usd"`
+	PotentialUSD   float64  `json:"potential_usd"`
+	Online         bool     `json:"online"`
+}
+
+type RevenueEvent struct {
+	ID        int64   `json:"id"`
+	AgentSlug string  `json:"agent_slug"`
+	Title     string  `json:"title"`
+	AmountUSD float64 `json:"amount_usd"`
+	Status    string  `json:"status"` // "potential" | "earned"
+	Notes     string  `json:"notes"`
+	CreatedAt string  `json:"created_at"`
+}
+
+type ResearchNote struct {
+	ID        int64  `json:"id"`
+	AgentSlug string `json:"agent_slug"`
+	Title     string `json:"title"`
+	Summary   string `json:"summary"`
+	Tags      string `json:"tags"`
+	SourceURL string `json:"source_url"`
+	CreatedAt string `json:"created_at"`
 }

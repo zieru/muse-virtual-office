@@ -43,8 +43,7 @@ func Open(sqlitePath string) (*Store, error) {
 		sqlDB.SetMaxOpenConns(4)
 	}
 
-	store := &Store{SQL: sqlDB}
-	return store, nil
+	return &Store{SQL: sqlDB}, nil
 }
 
 func (s *Store) Migrate() error {
@@ -63,6 +62,8 @@ func (s *Store) Migrate() error {
 			is_manager BOOLEAN NOT NULL DEFAULT 0,
 			avatar_color TEXT NOT NULL DEFAULT '#38bdf8',
 			jobdescs TEXT NOT NULL DEFAULT '[]',
+			total_earned_usd REAL NOT NULL DEFAULT 0,
+			potential_usd REAL NOT NULL DEFAULT 0,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);`,
@@ -89,11 +90,32 @@ func (s *Store) Migrate() error {
 			in_reply_to INTEGER NULL,
 			from_agent TEXT NULL,
 			hop_count INTEGER NOT NULL DEFAULT 0,
+			no_reply BOOLEAN NOT NULL DEFAULT 0,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_chat_messages_agent_created ON chat_messages(agent_slug, created_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_chat_messages_reply_created ON chat_messages(reply_status, created_at);`,
+		`CREATE TABLE IF NOT EXISTS revenue_events (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			agent_slug TEXT NOT NULL,
+			title TEXT NOT NULL,
+			amount_usd REAL NOT NULL DEFAULT 0,
+			status TEXT NOT NULL DEFAULT 'earned',
+			notes TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_revenue_events_agent_created ON revenue_events(agent_slug, created_at);`,
+		`CREATE TABLE IF NOT EXISTS research_notes (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			agent_slug TEXT NOT NULL,
+			title TEXT NOT NULL,
+			summary TEXT NOT NULL,
+			tags TEXT NOT NULL DEFAULT '',
+			source_url TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_research_notes_agent_created ON research_notes(agent_slug, created_at);`,
 	}
 
 	for _, q := range stmts {
@@ -102,7 +124,6 @@ func (s *Store) Migrate() error {
 		}
 	}
 
-	// Idempotent column upgrades for existing Laravel Rust SQLite databases (v0.1.0 - v0.3.0)
 	if err := s.ensureColumn("agents", "is_manager", "BOOLEAN NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
@@ -112,10 +133,19 @@ func (s *Store) Migrate() error {
 	if err := s.ensureColumn("agents", "jobdescs", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
 		return err
 	}
+	if err := s.ensureColumn("agents", "total_earned_usd", "REAL NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("agents", "potential_usd", "REAL NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
 	if err := s.ensureColumn("chat_messages", "from_agent", "TEXT NULL"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("chat_messages", "hop_count", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("chat_messages", "no_reply", "BOOLEAN NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	return nil
@@ -153,7 +183,8 @@ func NowUTC() string {
 func (s *Store) ListAgents() ([]models.Agent, error) {
 	rows, err := s.SQL.Query(`
 		SELECT id, slug, name, role, home_room, current_room, status, current_task, progress,
-		       thought_bubble, is_manager, avatar_color, jobdescs, created_at, updated_at
+		       thought_bubble, is_manager, avatar_color, jobdescs, total_earned_usd, potential_usd,
+		       created_at, updated_at
 		FROM agents
 		ORDER BY is_manager DESC, id ASC
 	`)
@@ -176,14 +207,16 @@ func (s *Store) ListAgents() ([]models.Agent, error) {
 func (s *Store) FindAgentBySlug(slug string) (*models.Agent, error) {
 	row := s.SQL.QueryRow(`
 		SELECT id, slug, name, role, home_room, current_room, status, current_task, progress,
-		       thought_bubble, is_manager, avatar_color, jobdescs, created_at, updated_at
+		       thought_bubble, is_manager, avatar_color, jobdescs, total_earned_usd, potential_usd,
+		       created_at, updated_at
 		FROM agents WHERE slug = ? LIMIT 1
 	`, slug)
 	var a models.Agent
 	err := row.Scan(
 		&a.ID, &a.Slug, &a.Name, &a.Role, &a.HomeRoom, &a.CurrentRoom,
 		&a.Status, &a.CurrentTask, &a.Progress, &a.ThoughtBubble,
-		&a.IsManager, &a.AvatarColor, &a.JobdescsRaw, &a.CreatedAt, &a.UpdatedAt,
+		&a.IsManager, &a.AvatarColor, &a.JobdescsRaw, &a.TotalEarnedUSD, &a.PotentialUSD,
+		&a.CreatedAt, &a.UpdatedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -200,7 +233,8 @@ func scanAgent(rows *sql.Rows) (models.Agent, error) {
 	err := rows.Scan(
 		&a.ID, &a.Slug, &a.Name, &a.Role, &a.HomeRoom, &a.CurrentRoom,
 		&a.Status, &a.CurrentTask, &a.Progress, &a.ThoughtBubble,
-		&a.IsManager, &a.AvatarColor, &a.JobdescsRaw, &a.CreatedAt, &a.UpdatedAt,
+		&a.IsManager, &a.AvatarColor, &a.JobdescsRaw, &a.TotalEarnedUSD, &a.PotentialUSD,
+		&a.CreatedAt, &a.UpdatedAt,
 	)
 	if err != nil {
 		return a, err
@@ -213,10 +247,10 @@ func (s *Store) CreateAgent(a models.Agent) (models.Agent, error) {
 	now := NowUTC()
 	res, err := s.SQL.Exec(`
 		INSERT INTO agents (slug, name, role, home_room, current_room, status, current_task, progress,
-		                    thought_bubble, is_manager, avatar_color, jobdescs, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		                    thought_bubble, is_manager, avatar_color, jobdescs, total_earned_usd, potential_usd, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, a.Slug, a.Name, a.Role, a.HomeRoom, a.CurrentRoom, a.Status, a.CurrentTask, a.Progress,
-		a.ThoughtBubble, a.IsManager, a.AvatarColor, a.JobdescsRaw, now, now)
+		a.ThoughtBubble, a.IsManager, a.AvatarColor, a.JobdescsRaw, a.TotalEarnedUSD, a.PotentialUSD, now, now)
 	if err != nil {
 		return a, err
 	}
@@ -234,10 +268,12 @@ func (s *Store) UpdateAgent(a models.Agent) (models.Agent, error) {
 	_, err := s.SQL.Exec(`
 		UPDATE agents
 		SET name = ?, role = ?, home_room = ?, current_room = ?, status = ?, current_task = ?,
-		    progress = ?, thought_bubble = ?, is_manager = ?, avatar_color = ?, jobdescs = ?, updated_at = ?
+		    progress = ?, thought_bubble = ?, is_manager = ?, avatar_color = ?, jobdescs = ?,
+		    total_earned_usd = ?, potential_usd = ?, updated_at = ?
 		WHERE id = ?
 	`, a.Name, a.Role, a.HomeRoom, a.CurrentRoom, a.Status, a.CurrentTask,
-		a.Progress, a.ThoughtBubble, a.IsManager, a.AvatarColor, a.JobdescsRaw, now, a.ID)
+		a.Progress, a.ThoughtBubble, a.IsManager, a.AvatarColor, a.JobdescsRaw,
+		a.TotalEarnedUSD, a.PotentialUSD, now, a.ID)
 	if err != nil {
 		return a, err
 	}
@@ -255,7 +291,8 @@ func (s *Store) DeleteAgentBySlug(slug string) error {
 func (s *Store) DemoteOtherManagers(exceptSlug string) ([]models.Agent, error) {
 	rows, err := s.SQL.Query(`
 		SELECT id, slug, name, role, home_room, current_room, status, current_task, progress,
-		       thought_bubble, is_manager, avatar_color, jobdescs, created_at, updated_at
+		       thought_bubble, is_manager, avatar_color, jobdescs, total_earned_usd, potential_usd,
+		       created_at, updated_at
 		FROM agents WHERE is_manager = 1 AND slug != ?
 	`, exceptSlug)
 	if err != nil {
@@ -284,6 +321,127 @@ func (s *Store) DemoteOtherManagers(exceptSlug string) ([]models.Agent, error) {
 		demoted[i].UpdatedAt = now
 	}
 	return demoted, nil
+}
+
+func (s *Store) RecordRevenueEvent(ev models.RevenueEvent) (models.RevenueEvent, *models.Agent, error) {
+	now := NowUTC()
+	ev.CreatedAt = now
+	res, err := s.SQL.Exec(`
+		INSERT INTO revenue_events (agent_slug, title, amount_usd, status, notes, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, ev.AgentSlug, ev.Title, ev.AmountUSD, ev.Status, ev.Notes, now)
+	if err != nil {
+		return ev, nil, err
+	}
+	ev.ID, _ = res.LastInsertId()
+
+	ag, err := s.FindAgentBySlug(ev.AgentSlug)
+	if err != nil || ag == nil {
+		return ev, nil, err
+	}
+
+	if ev.Status == "earned" {
+		ag.TotalEarnedUSD += ev.AmountUSD
+		if ag.PotentialUSD > 0 {
+			ag.PotentialUSD -= min(ag.PotentialUSD, ev.AmountUSD)
+		}
+	} else if ev.Status == "potential" {
+		ag.PotentialUSD += ev.AmountUSD
+	}
+
+	updated, err := s.UpdateAgent(*ag)
+	if err != nil {
+		return ev, nil, err
+	}
+	return ev, &updated, nil
+}
+
+func (s *Store) ListRevenueEvents(agentSlug string, limit int) ([]models.RevenueEvent, error) {
+	var rows *sql.Rows
+	var err error
+	if agentSlug != "" {
+		rows, err = s.SQL.Query(`
+			SELECT id, agent_slug, title, amount_usd, status, notes, created_at
+			FROM revenue_events WHERE agent_slug = ? ORDER BY id DESC LIMIT ?
+		`, agentSlug, limit)
+	} else {
+		rows, err = s.SQL.Query(`
+			SELECT id, agent_slug, title, amount_usd, status, notes, created_at
+			FROM revenue_events ORDER BY id DESC LIMIT ?
+		`, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.RevenueEvent, 0)
+	for rows.Next() {
+		var ev models.RevenueEvent
+		if err := rows.Scan(&ev.ID, &ev.AgentSlug, &ev.Title, &ev.AmountUSD, &ev.Status, &ev.Notes, &ev.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) RevenueTotals() (float64, float64, error) {
+	var earned, potential sql.NullFloat64
+	err := s.SQL.QueryRow(`SELECT COALESCE(SUM(total_earned_usd), 0), COALESCE(SUM(potential_usd), 0) FROM agents`).Scan(&earned, &potential)
+	return earned.Float64, potential.Float64, err
+}
+
+func (s *Store) CreateResearchNote(n models.ResearchNote) (models.ResearchNote, error) {
+	now := NowUTC()
+	n.CreatedAt = now
+	res, err := s.SQL.Exec(`
+		INSERT INTO research_notes (agent_slug, title, summary, tags, source_url, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, n.AgentSlug, n.Title, n.Summary, n.Tags, n.SourceURL, now)
+	if err != nil {
+		return n, err
+	}
+	n.ID, _ = res.LastInsertId()
+	return n, nil
+}
+
+func (s *Store) ListResearchNotes(agentSlug, query string, limit int) ([]models.ResearchNote, error) {
+	clauses := []string{"1=1"}
+	args := make([]any, 0, 5)
+	if agentSlug != "" {
+		clauses = append(clauses, "agent_slug = ?")
+		args = append(args, agentSlug)
+	}
+	if q := strings.TrimSpace(query); q != "" {
+		like := "%" + q + "%"
+		clauses = append(clauses, "(title LIKE ? OR summary LIKE ? OR tags LIKE ?)")
+		args = append(args, like, like, like)
+	}
+	args = append(args, limit)
+
+	sqlStr := fmt.Sprintf(`
+		SELECT id, agent_slug, title, summary, tags, source_url, created_at
+		FROM research_notes
+		WHERE %s
+		ORDER BY id DESC LIMIT ?
+	`, strings.Join(clauses, " AND "))
+
+	rows, err := s.SQL.Query(sqlStr, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.ResearchNote, 0)
+	for rows.Next() {
+		var n models.ResearchNote
+		if err := rows.Scan(&n.ID, &n.AgentSlug, &n.Title, &n.Summary, &n.Tags, &n.SourceURL, &n.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) CreateLog(l models.ActivityLog) (models.ActivityLog, error) {
@@ -337,9 +495,9 @@ func (s *Store) queryLogs(query string, args ...any) ([]models.ActivityLog, erro
 func (s *Store) CreateChatMessage(m models.ChatMessage) (models.ChatMessage, error) {
 	now := NowUTC()
 	res, err := s.SQL.Exec(`
-		INSERT INTO chat_messages (agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, m.AgentSlug, m.Sender, m.SenderName, m.Message, m.ReplyStatus, m.InReplyTo, m.FromAgent, m.HopCount, now, now)
+		INSERT INTO chat_messages (agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, no_reply, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, m.AgentSlug, m.Sender, m.SenderName, m.Message, m.ReplyStatus, m.InReplyTo, m.FromAgent, m.HopCount, m.NoReply, now, now)
 	if err != nil {
 		return m, err
 	}
@@ -352,11 +510,11 @@ func (s *Store) CreateChatMessage(m models.ChatMessage) (models.ChatMessage, err
 
 func (s *Store) FindChatMessage(id int64) (*models.ChatMessage, error) {
 	row := s.SQL.QueryRow(`
-		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, created_at, updated_at
+		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, no_reply, created_at, updated_at
 		FROM chat_messages WHERE id = ? LIMIT 1
 	`, id)
 	var m models.ChatMessage
-	err := row.Scan(&m.ID, &m.AgentSlug, &m.Sender, &m.SenderName, &m.Message, &m.ReplyStatus, &m.InReplyTo, &m.FromAgent, &m.HopCount, &m.CreatedAt, &m.UpdatedAt)
+	err := row.Scan(&m.ID, &m.AgentSlug, &m.Sender, &m.SenderName, &m.Message, &m.ReplyStatus, &m.InReplyTo, &m.FromAgent, &m.HopCount, &m.NoReply, &m.CreatedAt, &m.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -368,7 +526,7 @@ func (s *Store) FindChatMessage(id int64) (*models.ChatMessage, error) {
 
 func (s *Store) ListRecentChats(limit int) ([]models.ChatMessage, error) {
 	return s.queryChats(`
-		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, created_at, updated_at
+		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, no_reply, created_at, updated_at
 		FROM chat_messages ORDER BY id DESC LIMIT ?
 	`, limit)
 }
@@ -376,14 +534,14 @@ func (s *Store) ListRecentChats(limit int) ([]models.ChatMessage, error) {
 func (s *Store) ListPendingInbox(agentSlug string, limit int) ([]models.ChatMessage, error) {
 	if agentSlug != "" {
 		return s.queryChats(`
-			SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, created_at, updated_at
+			SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, no_reply, created_at, updated_at
 			FROM chat_messages
 			WHERE reply_status = 'pending' AND agent_slug = ? AND sender IN ('user', 'peer')
 			ORDER BY id ASC LIMIT ?
 		`, agentSlug, limit)
 	}
 	return s.queryChats(`
-		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, created_at, updated_at
+		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, no_reply, created_at, updated_at
 		FROM chat_messages
 		WHERE reply_status = 'pending' AND sender IN ('user', 'peer')
 		ORDER BY id ASC LIMIT ?
@@ -392,11 +550,11 @@ func (s *Store) ListPendingInbox(agentSlug string, limit int) ([]models.ChatMess
 
 func (s *Store) FindLatestReplyFor(inReplyTo int64) (*models.ChatMessage, error) {
 	row := s.SQL.QueryRow(`
-		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, created_at, updated_at
+		SELECT id, agent_slug, sender, sender_name, message, reply_status, in_reply_to, from_agent, hop_count, no_reply, created_at, updated_at
 		FROM chat_messages WHERE in_reply_to = ? ORDER BY id DESC LIMIT 1
 	`, inReplyTo)
 	var m models.ChatMessage
-	err := row.Scan(&m.ID, &m.AgentSlug, &m.Sender, &m.SenderName, &m.Message, &m.ReplyStatus, &m.InReplyTo, &m.FromAgent, &m.HopCount, &m.CreatedAt, &m.UpdatedAt)
+	err := row.Scan(&m.ID, &m.AgentSlug, &m.Sender, &m.SenderName, &m.Message, &m.ReplyStatus, &m.InReplyTo, &m.FromAgent, &m.HopCount, &m.NoReply, &m.CreatedAt, &m.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -421,7 +579,7 @@ func (s *Store) queryChats(query string, args ...any) ([]models.ChatMessage, err
 	out := make([]models.ChatMessage, 0)
 	for rows.Next() {
 		var m models.ChatMessage
-		if err := rows.Scan(&m.ID, &m.AgentSlug, &m.Sender, &m.SenderName, &m.Message, &m.ReplyStatus, &m.InReplyTo, &m.FromAgent, &m.HopCount, &m.CreatedAt, &m.UpdatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.AgentSlug, &m.Sender, &m.SenderName, &m.Message, &m.ReplyStatus, &m.InReplyTo, &m.FromAgent, &m.HopCount, &m.NoReply, &m.CreatedAt, &m.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)

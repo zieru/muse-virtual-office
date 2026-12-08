@@ -10,6 +10,7 @@ TO_AGENT=""
 KIND="chat"
 MESSAGE=""
 IN_REPLY_TO=""
+NO_REPLY="false"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -18,24 +19,26 @@ while [[ $# -gt 0 ]]; do
     --kind) KIND="${2:-chat}"; shift 2 ;;
     --message) MESSAGE="${2:-}"; shift 2 ;;
     --reply-to) IN_REPLY_TO="${2:-}"; shift 2 ;;
+    --no-reply) NO_REPLY="true"; shift ;;
     *) shift ;;
   esac
 done
 
 if [[ -z "$TO_AGENT" || -z "$MESSAGE" ]]; then
-  echo "Usage: $0 --to <agent-slug|all> --message <text> [--from <slug>] [--kind delegate|ask|report|chat] [--reply-to <id>]" >&2
+  echo "Usage: $0 --to <agent-slug|all> --message <text> [--from <slug>] [--kind delegate|ask|report|chat] [--reply-to <id>] [--no-reply]" >&2
   exit 1
 fi
 
-PAYLOAD=$(python3 - "$FROM_AGENT" "$TO_AGENT" "$KIND" "$MESSAGE" "$IN_REPLY_TO" <<'PY'
+PAYLOAD=$(python3 - "$FROM_AGENT" "$TO_AGENT" "$KIND" "$MESSAGE" "$IN_REPLY_TO" "$NO_REPLY" <<'PY'
 import json, sys
 
-from_agent, to_agent, kind, message, reply_to = sys.argv[1:6]
+from_agent, to_agent, kind, message, reply_to, no_reply = sys.argv[1:7]
 data = {
     "from_agent": from_agent,
     "to_agent": to_agent,
     "kind": kind,
     "message": message,
+    "no_reply": no_reply == "true",
 }
 if reply_to:
     try:
