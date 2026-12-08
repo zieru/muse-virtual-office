@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -116,6 +117,27 @@ func (s *Store) Migrate() error {
 			created_at TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_research_notes_agent_created ON research_notes(agent_slug, created_at);`,
+		`CREATE TABLE IF NOT EXISTS system_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			source TEXT NOT NULL DEFAULT 'system',
+			level TEXT NOT NULL DEFAULT 'info',
+			message TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_system_logs_created ON system_logs(created_at);`,
+		`CREATE TABLE IF NOT EXISTS decisions (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			agent_slug TEXT NOT NULL,
+			title TEXT NOT NULL,
+			summary TEXT NOT NULL DEFAULT '',
+			options TEXT NOT NULL DEFAULT '[]',
+			chosen_option TEXT NOT NULL DEFAULT '',
+			note TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'pending',
+			created_at TEXT NOT NULL,
+			resolved_at TEXT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_decisions_status_created ON decisions(status, created_at);`,
 	}
 
 	for _, q := range stmts {
@@ -585,4 +607,136 @@ func (s *Store) queryChats(query string, args ...any) ([]models.ChatMessage, err
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) CreateSystemLog(l models.SystemLog) (models.SystemLog, error) {
+	now := NowUTC()
+	if strings.TrimSpace(l.Source) == "" {
+		l.Source = "system"
+	}
+	if strings.TrimSpace(l.Level) == "" {
+		l.Level = "info"
+	}
+	res, err := s.SQL.Exec(`
+		INSERT INTO system_logs (source, level, message, created_at)
+		VALUES (?, ?, ?, ?)
+	`, l.Source, l.Level, l.Message, now)
+	if err != nil {
+		return l, err
+	}
+	id, _ := res.LastInsertId()
+	l.ID = id
+	l.CreatedAt = now
+	return l, nil
+}
+
+func (s *Store) ListSystemLogs(limit int) ([]models.SystemLog, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.SQL.Query(`
+		SELECT id, source, level, message, created_at
+		FROM system_logs ORDER BY id DESC LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.SystemLog, 0)
+	for rows.Next() {
+		var l models.SystemLog
+		if err := rows.Scan(&l.ID, &l.Source, &l.Level, &l.Message, &l.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateDecision(d models.Decision) (models.Decision, error) {
+	now := NowUTC()
+	if d.Options == nil {
+		d.Options = []string{}
+	}
+	raw, _ := json.Marshal(d.Options)
+	d.OptionsRaw = string(raw)
+	d.Status = "pending"
+	res, err := s.SQL.Exec(`
+		INSERT INTO decisions (agent_slug, title, summary, options, chosen_option, note, status, created_at)
+		VALUES (?, ?, ?, ?, '', '', 'pending', ?)
+	`, d.AgentSlug, d.Title, d.Summary, d.OptionsRaw, now)
+	if err != nil {
+		return d, err
+	}
+	id, _ := res.LastInsertId()
+	d.ID = id
+	d.CreatedAt = now
+	return d, nil
+}
+
+func (s *Store) ListDecisions(status string, limit int) ([]models.Decision, error) {
+	if limit <= 0 {
+		limit = 40
+	}
+	q := `SELECT id, agent_slug, title, summary, options, chosen_option, note, status, created_at, resolved_at FROM decisions`
+	var args []any
+	if status != "" {
+		q += ` WHERE status = ?`
+		args = append(args, status)
+	}
+	q += ` ORDER BY id DESC LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.SQL.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.Decision, 0)
+	for rows.Next() {
+		var d models.Decision
+		if err := rows.Scan(&d.ID, &d.AgentSlug, &d.Title, &d.Summary, &d.OptionsRaw, &d.ChosenOption, &d.Note, &d.Status, &d.CreatedAt, &d.ResolvedAt); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(d.OptionsRaw), &d.Options)
+		if d.Options == nil {
+			d.Options = []string{}
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) FindDecisionByID(id int64) (*models.Decision, error) {
+	row := s.SQL.QueryRow(`
+		SELECT id, agent_slug, title, summary, options, chosen_option, note, status, created_at, resolved_at
+		FROM decisions WHERE id = ? LIMIT 1
+	`, id)
+	var d models.Decision
+	err := row.Scan(&d.ID, &d.AgentSlug, &d.Title, &d.Summary, &d.OptionsRaw, &d.ChosenOption, &d.Note, &d.Status, &d.CreatedAt, &d.ResolvedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(d.OptionsRaw), &d.Options)
+	if d.Options == nil {
+		d.Options = []string{}
+	}
+	return &d, nil
+}
+
+func (s *Store) ResolveDecision(id int64, chosenOption, note string) (*models.Decision, error) {
+	now := NowUTC()
+	_, err := s.SQL.Exec(`
+		UPDATE decisions SET status = 'resolved', chosen_option = ?, note = ?, resolved_at = ?
+		WHERE id = ?
+	`, chosenOption, note, now, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.FindDecisionByID(id)
 }

@@ -768,6 +768,127 @@
       white-space: pre-wrap;
     }
 
+    /* Floating System Log Widget */
+    .syslog-fab {
+      position: absolute;
+      left: 12px;
+      bottom: 36px;
+      z-index: 26;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fcd34d;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 18px rgba(2, 6, 23, 0.55);
+    }
+    .syslog-fab:hover { border-color: #fbbf24; background: rgba(30, 41, 59, 0.96); }
+
+    .syslog-drawer {
+      position: absolute;
+      left: 12px;
+      bottom: 72px;
+      width: min(390px, calc(100% - 24px));
+      max-height: 240px;
+      z-index: 28;
+      background: rgba(11, 18, 34, 0.96);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 12px;
+      box-shadow: 0 14px 36px rgba(2, 6, 23, 0.72);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+    }
+    .syslog-drawer.open { display: flex; }
+    .syslog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      color: #fcd34d;
+    }
+    .syslog-list {
+      padding: 8px 11px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .syslog-item {
+      font-size: 11px;
+      line-height: 1.4;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-left: 3px solid #f59e0b;
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+    .syslog-item.level-error { border-left-color: #ef4444; }
+    .syslog-meta { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Decision / Approval Banner */
+    .decision-bar {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 14px;
+      background: rgba(120, 53, 15, 0.25);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+      flex-shrink: 0;
+      z-index: 35;
+    }
+    .decision-bar.visible { display: flex; }
+    .decision-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-radius: 10px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .decision-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .decision-summary { font-size: 11.5px; color: #cbd5e1; line-height: 1.4; }
+    .decision-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .decision-opt-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(14, 116, 144, 0.28);
+      color: #e0f2fe;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .decision-opt-btn:hover { background: rgba(14, 116, 144, 0.52); border-color: #38bdf8; }
+    .decision-note-input {
+      flex: 1;
+      min-width: 140px;
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 8px;
+      color: #f8fafc;
+      font-size: 11px;
+    }
+
     .section-title {
       font-size: 10.5px;
       font-weight: 700;
@@ -1058,7 +1179,7 @@
           <span class="pulse-dot"></span>
           <span id="conn-text">Menghubungkan...</span>
         </div>
-        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.2</button>
+        <button id="version-pill" class="version-pill" type="button" title="Klik untuk cek update terbaru di GitHub">v0.5.3</button>
         <button id="btn-update-ready" class="btn-update-ready" type="button" title="Update otomatis dari GitHub Release terbaru">&#x2B06; Update</button>
       </div>
 
@@ -1069,6 +1190,8 @@
         <button id="btn-meeting" class="btn btn-primary" type="button">Panggil Meeting</button>
       </div>
     </header>
+
+    <div id="decision-bar" class="decision-bar"></div>
 
     <main class="workspace">
       <section class="floor-column">
@@ -1088,6 +1211,15 @@
               <button id="btn-zoom-out" class="btn btn-sm" type="button" title="Zoom Out">&minus;</button>
               <button id="btn-reset-cam" class="btn btn-sm" type="button">Reset Kamera</button>
             </div>
+          </div>
+
+          <button id="syslog-fab" class="syslog-fab" type="button" title="Log Sistem & Infra (Terpisah dari Manager untuk hemat token)">&#x1FAB5; Log Sistem (0)</button>
+          <div id="syslog-drawer" class="syslog-drawer" role="region" aria-label="Floating Log Sistem">
+            <div class="syslog-head">
+              <span>&#x1FAB5; Log Sistem &amp; Watchdog (Hemat Token)</span>
+              <button id="btn-close-syslog" class="btn btn-sm" type="button">Tutup</button>
+            </div>
+            <div id="syslog-list" class="syslog-list"></div>
           </div>
 
           <div class="stage-hud-hint">Drag: Geser Denah &bull; Scroll/Pinch: Zoom &bull; Klik Karakter: Inspector, Jobdesc &amp; Command</div>
@@ -1304,7 +1436,7 @@
       <div id="rev-totals-bar" style="font-size:12px;color:#6ee7b7;margin-bottom:8px;">Total Earned: $0.00 • Potential: $0.00</div>
       <form id="rev-form" style="display:grid;grid-template-columns:1fr 110px 105px;gap:6px;margin-bottom:6px;">
         <input id="rev-title" class="form-control" type="text" required placeholder="Nama bounty / project (mis. Audit Smart Contract)" />
-        <input id="rev-amount" class="form-control" type="number" step="0.01" min="0.01" required placeholder="USD ($)" />
+        <input id="rev-amount" class="form-control" type="number" step="any" min="0.000001" required placeholder="USD ($)" />
         <select id="rev-status" class="form-control">
           <option value="earned">Earned</option>
           <option value="potential">Potential</option>
@@ -1482,7 +1614,7 @@
         meetingActive: false,
         meetingSummary: null,
         onlineAgents: new Set(),
-        versionInfo: { current_version: "v0.5.2", latest_version: "v0.5.2", update_available: false, release_url: "" },
+        versionInfo: { current_version: "v0.5.3", latest_version: "v0.5.3", update_available: false, release_url: "" },
         editingSlug: null,
         modalJobs: [],
         simActors: new Map(), // slug -> { x, y, targetX, targetY, waypoints, room, facing, phase, slotIdx, screenX, screenY, bubbleY }
@@ -1491,8 +1623,18 @@
         revenueTotals: { total_earned_usd: 0, total_potential_usd: 0 },
         revenueEvents: [],
         researchNotes: [],
+        systemLogs: [],
+        decisions: [],
         eventSource: null,
       };
+
+      function formatUSD(amount) {
+        const n = Number(amount || 0);
+        if (!Number.isFinite(n) || n === 0) return "$0.00";
+        if (Math.abs(n) >= 100) return "$" + n.toFixed(n % 1 === 0 ? 0 : 2);
+        if (Math.abs(n) >= 0.01) return "$" + n.toFixed(2);
+        return "$" + n.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+      }
 
       const cam = {
         panX: 0,
@@ -1518,6 +1660,10 @@
         btnUpdateReady: document.getElementById("btn-update-ready"),
         btnMeeting: document.getElementById("btn-meeting"),
         btnFullscreen: document.getElementById("btn-fullscreen"),
+        decisionBar: document.getElementById("decision-bar"),
+        syslogFab: document.getElementById("syslog-fab"),
+        syslogDrawer: document.getElementById("syslog-drawer"),
+        syslogList: document.getElementById("syslog-list"),
         hudAgentCount: document.getElementById("hud-agent-count"),
         btnHudRevenue: document.getElementById("btn-hud-revenue"),
         btnHudResearch: document.getElementById("btn-hud-research"),
@@ -2065,23 +2211,19 @@
         ctx.fill();
 
         if (seated) {
-          // Arms resting forward on the desk/keyboard (subtle 1px finger tap when working)
-          const tapL = working ? Math.sin(now * 0.02 + actor.phase) * 0.9 * s : 0;
-          const tapR = working ? Math.cos(now * 0.02 + actor.phase) * 0.9 * s : 0;
+          // Arms resting calmly on the desk/keyboard (no animation)
           ctx.fillStyle = outfit;
-          // Left arm reaching forward
           ctx.beginPath();
           ctx.roundRect(cx - 14 * s, torsoBaseY + 5 * s, 5 * s, 10 * s, 2.2 * s);
           ctx.fill(); ctx.stroke();
-          // Right arm reaching forward
           ctx.beginPath();
           ctx.roundRect(cx + 9 * s, torsoBaseY + 5 * s, 5 * s, 10 * s, 2.2 * s);
           ctx.fill(); ctx.stroke();
           // Hands on desk
           ctx.fillStyle = "#f4c8a6";
           ctx.beginPath();
-          ctx.arc(cx - 13 * s * dir, torsoBaseY + 15 * s + tapL, 2.6 * s, 0, Math.PI * 2);
-          ctx.arc(cx + 5 * s * (dir === 1 ? -1 : 1), torsoBaseY + 16 * s + tapR, 2.6 * s, 0, Math.PI * 2);
+          ctx.arc(cx - 13 * s * dir, torsoBaseY + 15 * s, 2.6 * s, 0, Math.PI * 2);
+          ctx.arc(cx + 5 * s * (dir === 1 ? -1 : 1), torsoBaseY + 16 * s, 2.6 * s, 0, Math.PI * 2);
           ctx.fill(); ctx.stroke();
         } else {
           // Walking arm swing
@@ -2253,9 +2395,9 @@
           const potential = Number(agent.potential_usd || 0);
           let revBadge = "";
           if (earned > 0) {
-            revBadge = `<span class="rev-pill" title="Earned USD">\uD83D\uDCB0 $${earned.toFixed(earned >= 100 ? 0 : 2)}</span>`;
+            revBadge = `<span class="rev-pill" title="Earned USD">\uD83D\uDCB0 ${formatUSD(earned)}</span>`;
           } else if (potential > 0) {
-            revBadge = `<span class="rev-pill potential" title="Potential USD">\uD83D\uDC8E ~$${potential.toFixed(potential >= 100 ? 0 : 2)}</span>`;
+            revBadge = `<span class="rev-pill potential" title="Potential USD">\uD83D\uDC8E ~${formatUSD(potential)}</span>`;
           }
           node.innerHTML = `
             <span class="iso-bubble-dot dot-${esc(agent.status)}"></span>
@@ -3009,18 +3151,82 @@
       }
 
       function renderHudStats() {
-        const earned = Number(state.revenueTotals?.total_earned_usd || 0);
-        el.btnHudRevenue.textContent = `\uD83D\uDCB0 $${earned.toFixed(2)}`;
+        const earned = Number(state.revenueTotals?.earned_usd ?? state.revenueTotals?.total_earned_usd ?? 0);
+        el.btnHudRevenue.textContent = `\uD83D\uDCB0 ${formatUSD(earned)}`;
         el.btnHudResearch.textContent = `\uD83D\uDCDA Riset (${state.researchNotes.length})`;
       }
 
+      function renderSystemLogs() {
+        el.syslogFab.textContent = `\uD83E\uDEB5 Log Sistem (${state.systemLogs.length})`;
+        el.syslogList.innerHTML = state.systemLogs.map((l) => `
+          <div class="syslog-item level-${esc(l.level || "info")}">
+            <div>${esc(l.message)}</div>
+            <div class="syslog-meta">${esc(l.source || "system")} \u2022 ${formatTime(l.created_at)}</div>
+          </div>
+        `).join("") || `<div style="font-size:11px;color:var(--text-muted);text-align:center;padding:10px 0;">Belum ada log sistem.</div>`;
+      }
+
+      function renderDecisions() {
+        const pending = (state.decisions || []).filter((d) => d.status === "pending");
+        el.decisionBar.classList.toggle("visible", pending.length > 0);
+        if (!pending.length) {
+          el.decisionBar.innerHTML = "";
+          return;
+        }
+        el.decisionBar.innerHTML = pending.map((d) => {
+          const ag = state.agents.find((a) => a.slug === d.agent_slug);
+          const agentName = ag ? ag.name : d.agent_slug;
+          const optsHtml = (d.options || []).map((opt) =>
+            `<button type="button" class="decision-opt-btn" data-dec-id="${d.id}" data-dec-opt="${esc(opt)}">${esc(opt)}</button>`
+          ).join("");
+          return `
+            <div class="decision-card">
+              <div class="decision-top">
+                <strong>\u26A0\uFE0F Butuh Keputusan (${esc(agentName)}): ${esc(d.title)}</strong>
+                <span class="pill">#${d.id}</span>
+              </div>
+              ${d.summary ? `<div class="decision-summary">${esc(d.summary)}</div>` : ""}
+              <div class="decision-opts">
+                ${optsHtml}
+                <input type="text" class="decision-note-input" data-dec-note="${d.id}" placeholder="Catatan opsional..." />
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      el.decisionBar.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".decision-opt-btn");
+        if (!btn) return;
+        const id = btn.dataset.decId;
+        const option = btn.dataset.decOpt;
+        const noteInput = el.decisionBar.querySelector(`[data-dec-note="${id}"]`);
+        const note = noteInput ? noteInput.value.trim() : "";
+        btn.disabled = true;
+        const res = await postJson(`/api/decisions/${encodeURIComponent(id)}/resolve`, { option, note });
+        if (res?.ok && res.decision) {
+          state.decisions = state.decisions.map((d) => d.id === res.decision.id ? res.decision : d);
+          renderDecisions();
+          await loadState();
+        } else {
+          btn.disabled = false;
+        }
+      });
+
+      el.syslogFab.addEventListener("click", () => {
+        el.syslogDrawer.classList.toggle("open");
+      });
+      document.getElementById("btn-close-syslog").addEventListener("click", () => {
+        el.syslogDrawer.classList.remove("open");
+      });
+
       function renderRevenueModal() {
-        const earned = Number(state.revenueTotals?.total_earned_usd || 0);
-        const potential = Number(state.revenueTotals?.total_potential_usd || 0);
-        el.revTotalsBar.textContent = `Total Earned: $${earned.toFixed(2)} \u2022 Potential: $${potential.toFixed(2)}`;
+        const earned = Number(state.revenueTotals?.earned_usd ?? state.revenueTotals?.total_earned_usd ?? 0);
+        const potential = Number(state.revenueTotals?.potential_usd ?? state.revenueTotals?.total_potential_usd ?? 0);
+        el.revTotalsBar.textContent = `Total Earned: ${formatUSD(earned)} \u2022 Potential: ${formatUSD(potential)}`;
         const currentVal = el.revAgent.value || state.selectedSlug || state.agents[0]?.slug || "";
         el.revAgent.innerHTML = state.agents.map((a) =>
-          `<option value="${esc(a.slug)}" ${a.slug === currentVal ? "selected" : ""}>${esc(a.name)} ($${Number(a.total_earned_usd || 0).toFixed(2)})</option>`
+          `<option value="${esc(a.slug)}" ${a.slug === currentVal ? "selected" : ""}>${esc(a.name)} (${formatUSD(a.total_earned_usd || 0)})</option>`
         ).join("") || `<option value="">Belum ada agent</option>`;
 
         el.revHistoryList.innerHTML = state.revenueEvents.map((ev) => {
@@ -3029,10 +3235,10 @@
             <div class="rev-row">
               <div class="rev-row-top">
                 <strong>${esc(ev.title)}</strong>
-                <span class="rev-pill ${isEarned ? "" : "potential"}">${isEarned ? "+" : "~"}$${Number(ev.amount_usd || 0).toFixed(2)} ${esc(ev.status.toUpperCase())}</span>
+                <span class="rev-pill ${isEarned ? "" : "potential"}">${isEarned ? "+" : "~"}${formatUSD(ev.amount_usd || 0)} ${esc(ev.status.toUpperCase())}</span>
               </div>
               <div style="font-size:11px;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;">
-                <span>${esc(ev.agent_slug)} ${ev.source ? "\u2022 " + esc(ev.source) : ""}</span>
+                <span>${esc(ev.agent_slug)} ${ev.notes ? "\u2022 " + esc(ev.notes) : ""}</span>
                 <span>${formatTime(ev.created_at)}</span>
               </div>
             </div>
@@ -3103,7 +3309,7 @@
         const status = el.revStatus.value;
         if (!slug || !title || !(amount > 0)) return;
         const res = await postJson(`/api/agents/${encodeURIComponent(slug)}/revenue`, {
-          title, amount_usd: amount, status, source: "manual-ui",
+          title, amount_usd: amount, status, notes: "manual-ui",
         });
         if (res?.ok) {
           el.revTitle.value = "";
@@ -3137,12 +3343,16 @@
           state.meetingSummary = data.meeting_summary || null;
           state.onlineAgents = new Set(data.online_agents || []);
           state.revenueTotals = data.revenue_totals || {
-            total_earned_usd: Number(data.total_earned_usd || 0),
-            total_potential_usd: Number(data.potential_usd || 0),
+            earned_usd: Number(data.total_earned_usd || 0),
+            potential_usd: Number(data.potential_usd || 0),
           };
           state.revenueEvents = data.revenue_events || [];
           state.researchNotes = data.research_notes || [];
+          state.systemLogs = data.system_logs || [];
+          state.decisions = data.decisions || [];
           renderAll();
+          renderSystemLogs();
+          renderDecisions();
         } catch (_) {}
       }
 
@@ -3181,6 +3391,28 @@
             renderLogs();
           }
         });
+        es.addEventListener("system_log_added", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.system_log) {
+            state.systemLogs.unshift(d.system_log);
+            state.systemLogs = state.systemLogs.slice(0, 60);
+            renderSystemLogs();
+          }
+        });
+        es.addEventListener("decision_added", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.decision) {
+            state.decisions.unshift(d.decision);
+            renderDecisions();
+          }
+        });
+        es.addEventListener("decision_resolved", (e) => {
+          const d = JSON.parse(e.data || "{}");
+          if (d.decision) {
+            state.decisions = state.decisions.map((x) => x.id === d.decision.id ? d.decision : x);
+            renderDecisions();
+          }
+        });
         es.addEventListener("chat_message", (e) => {
           const d = JSON.parse(e.data || "{}");
           const m = d.message;
@@ -3214,7 +3446,7 @@
             state.revenueEvents = state.revenueEvents.slice(0, 100);
             state.floatingPopups.push({
               slug: d.event.agent_slug,
-              text: `${d.event.status === "earned" ? "+" : "~"}$${Number(d.event.amount_usd || 0).toFixed(2)}`,
+              text: `${d.event.status === "earned" ? "+" : "~"}${formatUSD(d.event.amount_usd || 0)}`,
               status: d.event.status || "earned",
               startMs: performance.now(),
               durationMs: 2600,
@@ -3224,8 +3456,8 @@
             state.revenueTotals = d.totals;
           } else if (d.total_earned_usd !== undefined || d.potential_usd !== undefined) {
             state.revenueTotals = {
-              total_earned_usd: Number(d.total_earned_usd ?? state.revenueTotals.total_earned_usd ?? 0),
-              total_potential_usd: Number(d.potential_usd ?? state.revenueTotals.total_potential_usd ?? 0),
+              earned_usd: Number(d.total_earned_usd ?? state.revenueTotals.earned_usd ?? 0),
+              potential_usd: Number(d.potential_usd ?? state.revenueTotals.potential_usd ?? 0),
             };
           }
           if (d.agent) upsertAgent(d.agent);

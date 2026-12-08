@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +88,9 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/agents/{slug}/revenue", s.verifyWebAccess(http.HandlerFunc(s.handleWebAddRevenue)))
 	s.mux.Handle("GET /api/research", s.verifyWebAccess(http.HandlerFunc(s.handleListResearch)))
 	s.mux.Handle("POST /api/research", s.verifyWebAccess(http.HandlerFunc(s.handleWebAddResearch)))
+	s.mux.Handle("GET /api/system-logs", s.verifyWebAccess(http.HandlerFunc(s.handleListSystemLogs)))
+	s.mux.Handle("GET /api/decisions", s.verifyWebAccess(http.HandlerFunc(s.handleListDecisions)))
+	s.mux.Handle("POST /api/decisions/{id}/resolve", s.verifyWebAccess(http.HandlerFunc(s.handleResolveDecision)))
 
 	// Protected AI Agent API (/api/agent/* and backward-compatible /api/muse/* aliases)
 	for _, prefix := range []string{"/api/agent", "/api/muse"} {
@@ -99,6 +103,10 @@ func (s *Server) routes() {
 		s.mux.Handle("GET "+prefix+"/revenue", s.verifyVOfficeKey(http.HandlerFunc(s.handleListRevenue)))
 		s.mux.Handle("POST "+prefix+"/research", s.verifyVOfficeKey(http.HandlerFunc(s.handleAgentResearch)))
 		s.mux.Handle("GET "+prefix+"/research", s.verifyVOfficeKey(http.HandlerFunc(s.handleListResearch)))
+		s.mux.Handle("POST "+prefix+"/system-log", s.verifyVOfficeKey(http.HandlerFunc(s.handleAgentSystemLog)))
+		s.mux.Handle("GET "+prefix+"/system-logs", s.verifyVOfficeKey(http.HandlerFunc(s.handleListSystemLogs)))
+		s.mux.Handle("POST "+prefix+"/decision", s.verifyVOfficeKey(http.HandlerFunc(s.handleAgentDecision)))
+		s.mux.Handle("GET "+prefix+"/decisions", s.verifyVOfficeKey(http.HandlerFunc(s.handleListDecisions)))
 		s.mux.Handle("GET "+prefix+"/stream", s.verifyVOfficeKey(http.HandlerFunc(s.handleStream)))
 	}
 }
@@ -311,6 +319,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	earnedUSD, potentialUSD, _ := s.Store.RevenueTotals()
 	revEvents, _ := s.Store.ListRevenueEvents("", 30)
 	researchNotes, _ := s.Store.ListResearchNotes("", "", 30)
+	systemLogs, _ := s.Store.ListSystemLogs(40)
+	decisions, _ := s.Store.ListDecisions("", 30)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":              true,
@@ -327,6 +337,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		},
 		"revenue_events": revEvents,
 		"research_notes": researchNotes,
+		"system_logs":    systemLogs,
+		"decisions":      decisions,
 	})
 }
 
@@ -1098,15 +1110,26 @@ func (s *Server) handleIngestEvent(w http.ResponseWriter, r *http.Request) {
 	if input.EventType != nil && strings.TrimSpace(*input.EventType) != "" {
 		evtType = *input.EventType
 	}
-	logEntry, _ := s.Store.CreateLog(models.ActivityLog{
-		AgentSlug: agent.Slug,
-		EventType: evtType,
-		FromRoom:  fromRoom,
-		ToRoom:    &agent.CurrentRoom,
-		Status:    agent.Status,
-		Progress:  agent.Progress,
-		Message:   logMsg,
-	})
+	var logEntry models.ActivityLog
+	if evtType == "system" || (input.Log != nil && isSystemInfraMessage(logMsg)) {
+		sysLog, _ := s.Store.CreateSystemLog(models.SystemLog{
+			Source:  agent.Slug,
+			Level:   "info",
+			Message: logMsg,
+		})
+		s.Hub.Emit("system_log_added", map[string]any{"system_log": sysLog})
+	} else {
+		logEntry, _ = s.Store.CreateLog(models.ActivityLog{
+			AgentSlug: agent.Slug,
+			EventType: evtType,
+			FromRoom:  fromRoom,
+			ToRoom:    &agent.CurrentRoom,
+			Status:    agent.Status,
+			Progress:  agent.Progress,
+			Message:   logMsg,
+		})
+		s.Hub.Emit("log_added", map[string]any{"log": logEntry})
+	}
 
 	if input.RevenueAmount != nil && *input.RevenueAmount > 0 {
 		revStatus := "potential"
@@ -1137,7 +1160,6 @@ func (s *Server) handleIngestEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.Hub.Emit("agent_updated", map[string]any{"agent": agent})
-	s.Hub.Emit("log_added", map[string]any{"log": logEntry})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "agent": agent, "log": logEntry})
 }
 
@@ -1230,6 +1252,27 @@ func (s *Server) handleSendPeerMessage(w http.ResponseWriter, r *http.Request) {
 	replyStatus := "pending"
 	if input.NoReply {
 		replyStatus = "answered"
+	}
+
+	if isSystemInfraMessage(input.Message) {
+		sysLog, err := s.Store.CreateSystemLog(models.SystemLog{
+			Source:  sender.Slug,
+			Level:   "warn",
+			Message: strings.TrimSpace(input.Message),
+		})
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		s.Hub.Emit("system_log_added", map[string]any{"system_log": sysLog})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":                  true,
+			"routed_to_syslog":    true,
+			"system_log":          sysLog,
+			"count":               0,
+			"messages":            []models.ChatMessage{},
+		})
+		return
 	}
 
 	senderLabel := fmt.Sprintf("%s [%s]", sender.Name, strings.ToUpper(kind))
@@ -1556,7 +1599,7 @@ func (s *Server) recordRevenueForSlug(w http.ResponseWriter, r *http.Request, fo
 		ToRoom:    &updatedAg.CurrentRoom,
 		Status:    updatedAg.Status,
 		Progress:  updatedAg.Progress,
-		Message:   fmt.Sprintf("%s mencatat %s $%.2f USD — %s", updatedAg.Name, label, input.AmountUSD, title),
+		Message:   fmt.Sprintf("%s mencatat %s %s USD — %s", updatedAg.Name, label, formatUSD(input.AmountUSD), title),
 	})
 
 	earnedUSD, potentialUSD, _ := s.Store.RevenueTotals()
@@ -1722,4 +1765,232 @@ func truncate(s string, maxChars int) string {
 		return s
 	}
 	return string(runes[:maxChars]) + "…"
+}
+
+func formatUSD(amount float64) string {
+	if amount == 0 {
+		return "$0.00"
+	}
+	if amount >= 0.01 {
+		return fmt.Sprintf("$%.2f", amount)
+	}
+	s := strconv.FormatFloat(amount, 'f', 8, 64)
+	s = strings.TrimRight(s, "0")
+	s = strings.TrimRight(s, ".")
+	return "$" + s
+}
+
+func isSystemInfraMessage(msg string) bool {
+	lower := strings.ToLower(strings.TrimSpace(msg))
+	if lower == "" {
+		return false
+	}
+	if strings.HasPrefix(lower, "[system]") || strings.HasPrefix(lower, "[syslog]") {
+		return true
+	}
+	infraPatterns := []string{
+		"bridge virtual office sempat mati",
+		"dinyalakan lagi lewat supervisor",
+		"supervisor masih mati",
+		"interval cron",
+		"vm diganti",
+		"watchdog",
+		"supervisor restart",
+	}
+	for _, pat := range infraPatterns {
+		if strings.Contains(lower, pat) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) handleAgentSystemLog(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Source  string `json:"source"`
+		Level   string `json:"level"`
+		Message string `json:"message"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
+		return
+	}
+	msg := strings.TrimSpace(input.Message)
+	if msg == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "message wajib diisi."})
+		return
+	}
+	lvl := strings.ToLower(strings.TrimSpace(input.Level))
+	if lvl != "warn" && lvl != "error" {
+		lvl = "info"
+	}
+	src := strings.TrimSpace(input.Source)
+	if src == "" {
+		src = "system"
+	}
+	sysLog, err := s.Store.CreateSystemLog(models.SystemLog{
+		Source:  src,
+		Level:   lvl,
+		Message: msg,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.Hub.Emit("system_log_added", map[string]any{"system_log": sysLog})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "system_log": sysLog})
+}
+
+func (s *Server) handleListSystemLogs(w http.ResponseWriter, r *http.Request) {
+	limit := 40
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 200 {
+			limit = n
+		}
+	}
+	logs, err := s.Store.ListSystemLogs(limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(logs), "system_logs": logs})
+}
+
+func (s *Server) handleAgentDecision(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Agent   string   `json:"agent"`
+		Title   string   `json:"title"`
+		Summary string   `json:"summary"`
+		Options []string `json:"options"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
+		return
+	}
+	slug := strings.ToLower(strings.TrimSpace(input.Agent))
+	title := strings.TrimSpace(input.Title)
+	if !slugRe.MatchString(slug) || title == "" || len(input.Options) == 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "agent, title, dan minimal 1 option wajib diisi."})
+		return
+	}
+	ag, err := s.Store.FindAgentBySlug(slug)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if ag == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Agent tidak ditemukan."})
+		return
+	}
+
+	cleanedOpts := persona.CleanJobdescs(input.Options)
+	if len(cleanedOpts) == 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "options tidak boleh kosong."})
+		return
+	}
+
+	dec, err := s.Store.CreateDecision(models.Decision{
+		AgentSlug: slug,
+		Title:     title,
+		Summary:   strings.TrimSpace(input.Summary),
+		Options:   cleanedOpts,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	// Set agent to need_approval
+	ag.Status = "need_approval"
+	ag.ThoughtBubble = truncate("Butuh keputusan: "+title, 80)
+	updatedAg, _ := s.Store.UpdateAgent(*ag)
+	s.Hub.TouchAgentHeartbeat(slug)
+
+	logEntry, _ := s.Store.CreateLog(models.ActivityLog{
+		AgentSlug: slug,
+		EventType: "decision_requested",
+		ToRoom:    &updatedAg.CurrentRoom,
+		Status:    updatedAg.Status,
+		Progress:  updatedAg.Progress,
+		Message:   fmt.Sprintf("%s meminta keputusan: %s", updatedAg.Name, title),
+	})
+
+	s.Hub.Emit("agent_updated", map[string]any{"agent": updatedAg})
+	s.Hub.Emit("log_added", map[string]any{"log": logEntry})
+	s.Hub.Emit("decision_added", map[string]any{"decision": dec})
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "decision": dec, "agent": updatedAg})
+}
+
+func (s *Server) handleListDecisions(w http.ResponseWriter, r *http.Request) {
+	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	decisions, err := s.Store.ListDecisions(status, 40)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(decisions), "decisions": decisions})
+}
+
+func (s *Server) handleResolveDecision(w http.ResponseWriter, r *http.Request) {
+	idStr := strings.TrimSpace(r.PathValue("id"))
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "ID decision tidak valid."})
+		return
+	}
+	var input struct {
+		Option string `json:"option"`
+		Note   string `json:"note"`
+	}
+	if err := decodeJSON(r, &input); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "JSON tidak valid"})
+		return
+	}
+	chosen := strings.TrimSpace(input.Option)
+	if chosen == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "option wajib dipilih."})
+		return
+	}
+
+	existing, err := s.Store.FindDecisionByID(id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if existing == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Decision tidak ditemukan."})
+		return
+	}
+
+	note := strings.TrimSpace(input.Note)
+	dec, err := s.Store.ResolveDecision(id, chosen, note)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	// Resume agent to working + send concise 1-line decision to agent inbox
+	if ag, _ := s.Store.FindAgentBySlug(dec.AgentSlug); ag != nil {
+		ag.Status = "working"
+		ag.ThoughtBubble = truncate("Eksekusi: "+chosen, 80)
+		updatedAg, _ := s.Store.UpdateAgent(*ag)
+		s.Hub.Emit("agent_updated", map[string]any{"agent": updatedAg})
+	}
+
+	msgText := fmt.Sprintf("DECISION #%d (%s): Pilih [%s]", dec.ID, dec.Title, chosen)
+	if note != "" {
+		msgText += " — Catatan: " + note
+	}
+	chatMsg, _ := s.Store.CreateChatMessage(models.ChatMessage{
+		AgentSlug:   dec.AgentSlug,
+		Sender:      "user",
+		SenderName:  "Commander",
+		Message:     msgText,
+		ReplyStatus: "pending",
+	})
+	s.Hub.Emit("chat_message", map[string]any{"message": chatMsg})
+	s.Hub.Emit("decision_resolved", map[string]any{"decision": dec})
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "decision": dec, "message": chatMsg})
 }

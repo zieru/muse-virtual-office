@@ -87,3 +87,25 @@ type ResearchNote struct {
 	SourceURL string `json:"source_url"`
 	CreatedAt string `json:"created_at"`
 }
+
+type SystemLog struct {
+	ID        int64  `json:"id"`
+	Source    string `json:"source"`
+	Level     string `json:"level"`
+	Message   string `json:"message"`
+	CreatedAt string `json:"created_at"`
+}
+
+type Decision struct {
+	ID           int64    `json:"id"`
+	AgentSlug    string   `json:"agent_slug"`
+	Title        string   `json:"title"`
+	Summary      string   `json:"summary"`
+	Options      []string `json:"options"`
+	OptionsRaw   string   `json:"-"`
+	ChosenOption string   `json:"chosen_option"`
+	Note         string   `json:"note"`
+	Status       string   `json:"status"` // "pending" | "resolved"
+	CreatedAt    string   `json:"created_at"`
+	ResolvedAt   *string  `json:"resolved_at"`
+}

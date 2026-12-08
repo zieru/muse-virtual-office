@@ -39,7 +39,7 @@ func newTestServer(t *testing.T, webPassword, envFile string) (*Server, string) 
 	if err != nil {
 		t.Fatalf("read virtual-office.html: %v", err)
 	}
-	srv := New("v0.5.2", cfg, store, hub.New(), string(htmlBytes))
+	srv := New("v0.5.3", cfg, store, hub.New(), string(htmlBytes))
 	tok := ""
 	if webPassword != "" {
 		tok = auth.DeriveWebToken(webPassword, cfg.APIKey)
@@ -144,8 +144,8 @@ func TestWebAuthMandatorySetupLoginAndEnvPersistence(t *testing.T) {
 
 	// Protected /api/state succeeds with token
 	rec, body = doReq(t, srv, http.MethodGet, "/api/state", nil, map[string]string{"X-VOffice-Web-Token": token})
-	if rec.Code != http.StatusOK || body["version"] != "v0.5.2" {
-		t.Fatalf("expected 200 v0.5.2, got %d %v", rec.Code, body)
+	if rec.Code != http.StatusOK || body["version"] != "v0.5.3" {
+		t.Fatalf("expected 200 v0.5.3, got %d %v", rec.Code, body)
 	}
 }
 
@@ -435,5 +435,102 @@ func TestTokenSavingCompactInboxAndNoReply(t *testing.T) {
 	}
 	if _, ok := item["recent_office_compact"]; !ok {
 		t.Fatalf("expected recent_office_compact on inbox item")
+	}
+}
+
+func TestSystemLogsIsolatedFromManagerInbox(t *testing.T) {
+	srv, wt := newTestServer(t, "test-web-pass", "")
+	ah := map[string]string{"Authorization": "Bearer test-voffice-key"}
+	wh := map[string]string{"X-VOffice-Web-Token": wt}
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent": "kazman", "name": "Kazman", "room": "command", "status": "working", "is_manager": true,
+	}, ah)
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent": "sangkan", "name": "Sangkan", "room": "ops", "status": "working",
+	}, ah)
+
+	// Direct system log
+	rec, body := doReq(t, srv, http.MethodPost, "/api/agent/system-log", map[string]any{
+		"source":  "supervisor",
+		"level":   "warn",
+		"message": "Restart bridge ke-8 selesai.",
+	}, ah)
+	if rec.Code != http.StatusOK || body["ok"] != true {
+		t.Fatalf("system-log failed: %d %v", rec.Code, body)
+	}
+
+	// Auto-filtered peer message about supervisor/bridge restart -> routed to system_logs, NOT Manager inbox
+	rec, body = doReq(t, srv, http.MethodPost, "/api/agent/message", map[string]any{
+		"from_agent": "sangkan",
+		"to_agent":   "kazman",
+		"kind":       "report",
+		"message":    "Bridge Virtual Office sempat mati lagi (kemungkinan VM diganti) dan sudah dinyalakan lagi lewat supervisor.",
+	}, ah)
+	if rec.Code != http.StatusOK || body["routed_to_syslog"] != true {
+		t.Fatalf("expected auto-filter to syslog, got %d %v", rec.Code, body)
+	}
+
+	// Manager inbox MUST remain empty (0 LLM tokens wasted)
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/inbox?agent=kazman", nil, ah)
+	if rec.Code != http.StatusOK || len(body["pending"].([]any)) != 0 {
+		t.Fatalf("expected Manager inbox empty for system logs, got %v", body)
+	}
+
+	// On-demand read returns both system logs
+	rec, body = doReq(t, srv, http.MethodGet, "/api/system-logs", nil, wh)
+	if rec.Code != http.StatusOK || len(body["system_logs"].([]any)) != 2 {
+		t.Fatalf("expected 2 system logs, got %d %v", rec.Code, body)
+	}
+}
+
+func TestDecisionCreateAndResolveFlow(t *testing.T) {
+	srv, wt := newTestServer(t, "test-web-pass", "")
+	ah := map[string]string{"Authorization": "Bearer test-voffice-key"}
+	wh := map[string]string{"X-VOffice-Web-Token": wt}
+
+	doReq(t, srv, http.MethodPost, "/api/agent/event", map[string]any{
+		"agent": "kazman", "name": "Kazman", "room": "strategy", "status": "working",
+	}, ah)
+
+	// Agent creates decision card
+	rec, body := doReq(t, srv, http.MethodPost, "/api/agent/decision", map[string]any{
+		"agent":   "kazman",
+		"title":   "Pilih Strategi Bounty",
+		"summary": "Ada 2 target bounty aktif minggu ini.",
+		"options": []string{"Opsi A: Audit Go", "Opsi B: Solana Bot"},
+	}, ah)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create decision failed: %d %v", rec.Code, body)
+	}
+	dec := body["decision"].(map[string]any)
+	decID := int64(dec["id"].(float64))
+	if body["agent"].(map[string]any)["status"] != "need_approval" {
+		t.Fatalf("expected agent status need_approval")
+	}
+
+	// Commander resolves via UI endpoint
+	rec, body = doReq(t, srv, http.MethodPost, fmt.Sprintf("/api/decisions/%d/resolve", decID), map[string]any{
+		"option": "Opsi A: Audit Go",
+		"note":   "Fokus speed",
+	}, wh)
+	if rec.Code != http.StatusOK || body["decision"].(map[string]any)["status"] != "resolved" {
+		t.Fatalf("resolve decision failed: %d %v", rec.Code, body)
+	}
+
+	// Agent receives concise 1-line decision in inbox
+	rec, body = doReq(t, srv, http.MethodGet, "/api/agent/inbox?agent=kazman", nil, ah)
+	pending := body["pending"].([]any)
+	if len(pending) != 1 || !strings.Contains(pending[0].(map[string]any)["user_message"].(string), "Opsi A: Audit Go") {
+		t.Fatalf("expected resolved decision in agent inbox, got %v", body)
+	}
+}
+
+func TestMicroUSDFormatting(t *testing.T) {
+	if got := formatUSD(0.00035); got != "$0.00035" {
+		t.Fatalf("expected $0.00035, got %s", got)
+	}
+	if got := formatUSD(12.5); got != "$12.50" {
+		t.Fatalf("expected $12.50, got %s", got)
 	}
 }
